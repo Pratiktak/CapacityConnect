@@ -1,4 +1,5 @@
 const { body } = require("express-validator");
+const normalizeEmail = require("../utils/normalizeEmail.js");
 
 // Registration validation
 const registerValidator = [
@@ -12,13 +13,13 @@ const registerValidator = [
     .withMessage("Email is required")
     .isEmail()
     .withMessage("Please enter a valid email")
-    .normalizeEmail(),
+    .customSanitizer(normalizeEmail),
 
   body("password")
     .notEmpty()
     .withMessage("Password is required")
-    .isLength({ min: 6 })
-    .withMessage("Password must contain at least 6 characters"),
+    .isLength({ min: 8 })
+    .withMessage("Password must contain at least 8 characters"),
 
   body("role")
     .isIn(["trainer", "trainee"])
@@ -33,7 +34,7 @@ const loginValidator = [
     .withMessage("Email is required")
     .isEmail()
     .withMessage("Please enter a valid email")
-    .normalizeEmail(),
+    .customSanitizer(normalizeEmail),
 
   body("password")
     .notEmpty()
@@ -48,7 +49,7 @@ const resendVerificationValidator = [
     .withMessage("Email is required")
     .isEmail()
     .withMessage("Please enter a valid email")
-    .normalizeEmail(),
+    .customSanitizer(normalizeEmail),
 ];
 
 // Forgot password validation
@@ -59,7 +60,14 @@ const forgotPasswordValidator = [
         .withMessage("Email is required")
         .isEmail()
         .withMessage("Enter a valid email address")
-        .normalizeEmail(),
+        .customSanitizer(normalizeEmail),
+];
+
+const verifyEmailValidator = [
+    body("token")
+        .trim()
+        .notEmpty()
+        .withMessage("Verification token is required"),
 ];
 
 // Reset password validation
@@ -72,8 +80,8 @@ const resetPasswordValidator = [
     body("newPassword")
         .notEmpty()
         .withMessage("New password is required")
-        .isLength({ min: 6 })
-        .withMessage("Password must contain at least 6 characters"),
+        .isLength({ min: 8 })
+        .withMessage("Password must contain at least 8 characters"),
 
     body("confirmPassword")
         .notEmpty()
@@ -91,5 +99,6 @@ module.exports = {
   loginValidator,
   resendVerificationValidator,
   forgotPasswordValidator,
-  resetPasswordValidator
+  resetPasswordValidator,
+  verifyEmailValidator
 };

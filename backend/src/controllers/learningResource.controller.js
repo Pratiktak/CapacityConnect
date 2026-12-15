@@ -121,6 +121,7 @@ const createLearningResource = async (req, res) => {
         let fileUrl = "";
         let fileName = "";
         let fileSize = 0;
+        let publicId = "";
 
         if (req.file) {
             const uploadResult = await uploadFile(
@@ -132,6 +133,7 @@ const createLearningResource = async (req, res) => {
             fileUrl = uploadResult.secure_url;
             fileName = req.file.originalname;
             fileSize = req.file.size;
+            publicId = uploadResult.public_id;
         }
 
         const resource = await LearningResource.create({
@@ -144,6 +146,7 @@ const createLearningResource = async (req, res) => {
             externalUrl: resourceType === "link" ? externalUrl : "",
             fileName,
             fileSize,
+            publicId,
         });
 
         return res.status(201).json({

@@ -25,6 +25,11 @@ const certificateSchema = new mongoose.Schema(
       required: true,
     },
 
+    publicId: {
+      type: String,
+      default: "",
+    },
+
     issuedAt: {
       type: Date,
       default: Date.now,

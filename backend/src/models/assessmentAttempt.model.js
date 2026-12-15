@@ -47,6 +47,18 @@ const assessmentAttemptSchema = new mongoose.Schema(
       default: false,
     },
 
+    percentage: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
+
     startedAt: {
       type: Date,
       default: Date.now,
@@ -59,7 +71,7 @@ const assessmentAttemptSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["in-progress", "submitted", "evaluated"],
+      enum: ["in-progress", "submitted", "evaluated", "expired"],
       default: "in-progress",
     },
   },
@@ -68,11 +80,14 @@ const assessmentAttemptSchema = new mongoose.Schema(
   }
 );
 
-// Allow multiple attempts, but give each attempt a separate record
-assessmentAttemptSchema.index({
-  assessment: 1,
-  trainee: 1,
-});
+assessmentAttemptSchema.index(
+  { assessment: 1, trainee: 1 },
+  {
+    name: "unique_active_assessment_attempt",
+    unique: true,
+    partialFilterExpression: { status: "in-progress" },
+  }
+);
 
 const AssessmentAttempt = mongoose.model("AssessmentAttempt", assessmentAttemptSchema);
 module.exports = AssessmentAttempt;

@@ -68,8 +68,21 @@ const createAssessmentValidator = [
         }),
 
     body("questions.*.marks")
+        .optional()
         .isInt({ min: 1 })
         .withMessage("Question marks must be a positive integer")
+        .toInt(),
+
+    body("isRequired")
+        .optional()
+        .isBoolean()
+        .withMessage("isRequired must be a boolean")
+        .toBoolean(),
+
+    body("maxAttempts")
+        .optional()
+        .isInt({ min: 1 })
+        .withMessage("maxAttempts must be at least 1")
         .toInt(),
 
     body("duration")

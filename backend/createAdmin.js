@@ -3,6 +3,7 @@ require("dotenv").config();
 const mongoose = require("mongoose");
 const User = require("./src/models/user.model.js");
 const { hashPassword } = require("./src/utils/password.js");
+const normalizeEmail = require("./src/utils/normalizeEmail.js");
 
 const createAdmin = async () => {
     try {
@@ -10,8 +11,13 @@ const createAdmin = async () => {
         await mongoose.connect(process.env.MONGODB_URI);
         console.log("MongoDB connected");
 
-        // Check whether an admin already exists
-        const existingAdmin = await User.findOne({ role: "admin" });
+        const adminEmail = normalizeEmail(process.env.ADMIN_EMAIL);
+
+        // Check whether an admin with the normalized email already exists
+        const admins = await User.find({ role: "admin" }).select("email");
+        const existingAdmin = admins.find(
+            (admin) => normalizeEmail(admin.email) === adminEmail
+        );
 
         if (existingAdmin) {
             console.log("An Admin account already exists.");
@@ -26,7 +32,7 @@ const createAdmin = async () => {
         // Create the initial Admin account
         const admin = await User.create({
             fullName: process.env.ADMIN_NAME,
-            email: process.env.ADMIN_EMAIL,
+            email: adminEmail,
             password: hashedPassword,
             role: "admin",
             emailStatus: "verified",

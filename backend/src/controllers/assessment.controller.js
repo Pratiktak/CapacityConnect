@@ -16,6 +16,8 @@ const createAssessment = async (req, res) => {
             totalMarks,
             passingMarks,
             dueDate,
+            isRequired = true,
+            maxAttempts = 3,
         } = req.body;
 
         if (!mongoose.Types.ObjectId.isValid(courseId)) {
@@ -67,6 +69,10 @@ const createAssessment = async (req, res) => {
 
         // Validate each question and its answer index
         for (const question of questions) {
+            const marks = question.marks === undefined
+                ? 1
+                : question.marks;
+
             if (
                 !question.questionText ||
                 !question.questionText.trim() ||
@@ -78,8 +84,8 @@ const createAssessment = async (req, res) => {
                 !Number.isInteger(question.correctAnswer) ||
                 question.correctAnswer < 0 ||
                 question.correctAnswer >= question.options.length ||
-                !Number.isInteger(question.marks) ||
-                question.marks < 1
+                !Number.isInteger(marks) ||
+                marks < 1
             ) {
                 return res.status(400).json({
                     success: false,
@@ -123,7 +129,7 @@ const createAssessment = async (req, res) => {
         }
 
         const calculatedTotalMarks = questions.reduce(
-            (sum, question) => sum + question.marks,
+            (sum, question) => sum + (question.marks ?? 1),
             0
         );
 
@@ -140,11 +146,16 @@ const createAssessment = async (req, res) => {
             createdBy: req.user._id,
             title: title.trim(),
             description,
-            questions,
+            questions: questions.map((question) => ({
+                ...question,
+                marks: question.marks ?? 1,
+            })),
             duration,
             totalMarks,
             passingMarks,
             dueDate: dueDate || null,
+            isRequired,
+            maxAttempts,
             // status defaults to draft in the schema
         });
 

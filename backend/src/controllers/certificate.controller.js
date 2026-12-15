@@ -5,6 +5,7 @@ const Course = require("../models/course.model.js");
 const Progress = require("../models/progress.model.js");
 const Enrollment = require("../models/enrollment.model.js");
 const User = require("../models/user.model.js");
+const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
 
 const {
     generateCertificateId,
@@ -36,7 +37,16 @@ const generateCertificate = async (req, res) => {
             });
         }
 
-        // Check trainee enrollment
+        const completion = await calculateCourseCompletion(courseId, traineeId);
+
+        if (!completion.isComplete) {
+            return res.status(403).json({
+                success: false,
+                message: "Course completion requirements are not satisfied",
+            });
+        }
+
+        // Check trainee enrollment after authoritative recalculation
         const enrollment = await Enrollment.findOne({
             course: courseId,
             trainee: traineeId,
@@ -97,7 +107,7 @@ const generateCertificate = async (req, res) => {
         const issuedAt = new Date();
 
         // Generate PDF and upload to Cloudinary
-        const { certificateUrl } = await generateCertificatePDF({
+        const { certificateUrl, publicId } = await generateCertificatePDF({
             traineeName: trainee.fullName,
             courseName: course.title,
             certificateId,
@@ -110,6 +120,7 @@ const generateCertificate = async (req, res) => {
             trainee: traineeId,
             certificateId,
             certificateUrl,
+            publicId,
             issuedAt,
         });
 

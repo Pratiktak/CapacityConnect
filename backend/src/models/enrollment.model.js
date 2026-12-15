@@ -18,13 +18,41 @@ const enrollmentSchema = new mongoose.Schema(
       type: String,
       enum: [
         "pending",
-        "approved",
         "enrolled",
         "completed",
+        "rejected",
         "cancelled",
       ],
       default: "pending",
     },
+
+    history: [
+      {
+        from: {
+          type: String,
+          enum: ["pending", "enrolled", "completed", "rejected", "cancelled", "approved", null],
+          default: null,
+        },
+        to: {
+          type: String,
+          enum: ["pending", "enrolled", "completed", "rejected", "cancelled"],
+          required: true,
+        },
+        changedAt: {
+          type: Date,
+          default: Date.now,
+        },
+        changedBy: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+          default: null,
+        },
+        reason: {
+          type: String,
+          default: "",
+        },
+      },
+    ],
 
     enrolledAt: {
       type: Date,

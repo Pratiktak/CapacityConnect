@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const crypto = require("crypto");
+const crypto = require("node:crypto");
 
 const User = require("../models/user.model.js");
 const TrainerProfile = require("../models/trainerProfile.model.js");
@@ -9,6 +9,7 @@ const { hashPassword, comparePassword } = require("../utils/password.js");
 const { generateToken } = require("../utils/token.js");
 const generateEmailVerificationToken = require("../utils/emailVerification.js");
 const sendEmail = require("../utils/email.js");
+const normalizeEmail = require("../utils/normalizeEmail.js");
 
 async function registerUser(req, res) {
     const session = await mongoose.startSession();
@@ -137,31 +138,39 @@ async function registerUser(req, res) {
 }
 
 async function resendVerificationEmail(req, res) {
-    try {
-        const { email } = req.body;
+    const { email } = req.body;
 
-        if (!email || typeof email !== "string") {
-            return res.status(400).json({
-                success: false,
-                message: "Valid email is required",
-            });
-        }
-
-        const user = await User.findOne({
-            email: email.trim().toLowerCase(),
+    if (!email || typeof email !== "string") {
+        return res.status(400).json({
+            success: false,
+            message: "Valid email is required",
         });
+    }
 
-        // Use a generic response to avoid revealing registered accounts.
-        const genericResponse = {
-            success: true,
-            message:
-                "If an unverified account exists, a verification email will be sent.",
-        };
+    const genericResponse = {
+        success: true,
+        message:
+            "If an unverified account exists, a verification email will be sent.",
+    };
 
-        if (!user || user.emailStatus === "verified") {
-            return res.status(200).json(genericResponse);
-        }
+    let user;
+    try {
+        user = await User.findOne({
+            email: normalizeEmail(email),
+        });
+    } catch (error) {
+        console.error("Resend verification database lookup failed");
+        return res.status(500).json({
+            success: false,
+            message: "Unable to process verification resend",
+        });
+    }
 
+    if (!user || user.emailStatus === "verified") {
+        return res.status(200).json(genericResponse);
+    }
+
+    try {
         const { verificationToken, hashedToken } =
             generateEmailVerificationToken();
 
@@ -173,7 +182,15 @@ async function resendVerificationEmail(req, res) {
 
         const verificationLink =
             `${process.env.CLIENT_URL}/verify-email?token=${verificationToken}`;
+    } catch (error) {
+        console.error("Resend verification token update failed");
+        return res.status(500).json({
+            success: false,
+            message: "Unable to process verification resend",
+        });
+    }
 
+    try {
         await sendEmail({
             to: user.email,
             subject: "Verify Your Capacity Connect Account",
@@ -184,17 +201,11 @@ async function resendVerificationEmail(req, res) {
                 <p>This link expires in 24 hours.</p>
             `,
         });
-
-        return res.status(200).json(genericResponse);
-
     } catch (error) {
-        console.error("Error in resendVerificationEmail:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Internal server error",
-        });
+        console.error("Verification resend email delivery failed");
     }
+
+    return res.status(200).json(genericResponse);
 }
 
 async function verifyEmail(req, res) {
@@ -259,7 +270,8 @@ async function loginUser(req, res) {
         const { email, password } = req.body;
 
         // 1. Find user by email
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email })
+            .select("+tokenVersion");
 
         if (!user) {
             return res.status(401).json({
@@ -309,7 +321,7 @@ async function loginUser(req, res) {
         }
 
         // 6. Generate JWT and set HTTP-only cookie
-        generateToken(user._id, res);
+        generateToken(user._id, res, user.tokenVersion || 0);
 
         // 7. Send user details without password
         return res.status(200).json({
@@ -374,21 +386,29 @@ async function getCurrentUser(req, res) {
 }
 
 async function forgotPassword(req, res) {
+    const genericMessage =
+        "If an account exists with this email, a password reset link will be sent.";
+    const email = normalizeEmail(req.body.email);
+    let user;
+
     try {
-        const email = req.body.email.trim();
-        const user = await User.findOne({ email });
+        user = await User.findOne({ email });
+    } catch (error) {
+        console.error("Forgot-password database lookup failed");
+        return res.status(500).json({
+            success: false,
+            message: "Unable to process password reset request",
+        });
+    }
 
-        const genericMessage =
-            "If an account exists with this email, a password reset link will be sent.";
+    if (!user) {
+        return res.status(200).json({
+            success: true,
+            message: genericMessage,
+        });
+    }
 
-        // Avoid revealing whether an account exists
-        if (!user) {
-            return res.status(200).json({
-                success: true,
-                message: genericMessage,
-            });
-        }
-
+    try {
         // Generate a secure random token
         const resetToken = crypto.randomBytes(32).toString("hex");
 
@@ -405,7 +425,15 @@ async function forgotPassword(req, res) {
 
         const resetLink =
             `${process.env.CLIENT_URL}/reset-password?token=${resetToken}`;
+    } catch (error) {
+        console.error("Forgot-password token update failed");
+        return res.status(500).json({
+            success: false,
+            message: "Unable to process password reset request",
+        });
+    }
 
+    try {
         await sendEmail({
             to: user.email,
             subject: "Reset Your Capacity Connect Password",
@@ -420,20 +448,14 @@ async function forgotPassword(req, res) {
                 <p>If you did not request this, ignore this email.</p>
             `,
         });
-
-        return res.status(200).json({
-            success: true,
-            message: genericMessage,
-        });
-
     } catch (error) {
-        console.log("Error in forgotPassword:", error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: "Internal server error",
-        });
+        console.error("Password reset email delivery failed");
     }
+
+    return res.status(200).json({
+        success: true,
+        message: genericMessage,
+    });
 }
 
 async function resetPassword(req, res) {
@@ -450,7 +472,7 @@ async function resetPassword(req, res) {
         const user = await User.findOne({
             passwordResetToken: hashedToken,
             passwordResetExpires: { $gt: Date.now() },
-        }).select("+passwordResetToken +passwordResetExpires");
+        }).select("+passwordResetToken +passwordResetExpires +tokenVersion");
 
         if (!user) {
             return res.status(400).json({
@@ -462,6 +484,7 @@ async function resetPassword(req, res) {
         // Hash and update the new password
         user.password = await hashPassword(newPassword);
         user.passwordChangedAt = new Date();
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
 
         // Clear reset token so it cannot be reused
         user.passwordResetToken = undefined;

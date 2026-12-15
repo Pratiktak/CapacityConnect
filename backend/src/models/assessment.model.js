@@ -87,6 +87,17 @@ const assessmentSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    isRequired: {
+      type: Boolean,
+      default: true,
+    },
+
+    maxAttempts: {
+      type: Number,
+      default: 3,
+      min: 1,
+    },
   },
   {
     timestamps: true,

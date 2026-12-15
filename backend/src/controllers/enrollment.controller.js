@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Course = require("../models/course.model.js");
 const Enrollment = require("../models/enrollment.model.js");
+const { transitionEnrollment } = require("../utils/enrollmentTransitions.js");
 
 // Request enrollment for a course by a trainee
 const requestEnrollment = async (req, res) => {
@@ -32,6 +33,23 @@ const requestEnrollment = async (req, res) => {
         });
 
         if (existingEnrollment) {
+            if (["rejected", "cancelled"].includes(existingEnrollment.status)) {
+                await transitionEnrollment({
+                    enrollment: existingEnrollment,
+                    toStatus: "pending",
+                    actorId: req.user._id,
+                    reason: "Trainee submitted a new enrollment request",
+                });
+                existingEnrollment.completedAt = null;
+                await existingEnrollment.save();
+
+                return res.status(200).json({
+                    success: true,
+                    message: "Enrollment request submitted successfully",
+                    data: existingEnrollment,
+                });
+            }
+
             return res.status(409).json({
                 success: false,
                 message: "You have already requested or enrolled in this course",
@@ -42,6 +60,13 @@ const requestEnrollment = async (req, res) => {
             course: courseId,
             trainee: req.user._id,
             status: "pending",
+            history: [{
+                from: null,
+                to: "pending",
+                changedAt: new Date(),
+                changedBy: req.user._id,
+                reason: "Enrollment request created",
+            }],
         });
 
         return res.status(201).json({
@@ -62,6 +87,63 @@ const requestEnrollment = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Something went wrong",
+        });
+    }
+};
+
+const cancelEnrollment = async (req, res) => {
+    try {
+        const { enrollmentId } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(enrollmentId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid enrollment ID",
+            });
+        }
+
+        const enrollment = await Enrollment.findOne({
+            _id: enrollmentId,
+            trainee: req.user._id,
+        });
+
+        if (!enrollment) {
+            return res.status(404).json({
+                success: false,
+                message: "Enrollment not found",
+            });
+        }
+
+        if (enrollment.status !== "pending") {
+            return res.status(400).json({
+                success: false,
+                message: "Only pending enrollments can be cancelled",
+            });
+        }
+
+        await transitionEnrollment({
+            enrollment,
+            toStatus: "cancelled",
+            actorId: req.user._id,
+            reason: "Cancelled by trainee",
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Enrollment cancelled successfully",
+            data: enrollment,
+        });
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message,
+            });
+        }
+        console.error("Cancel enrollment error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to cancel enrollment",
         });
     }
 };
@@ -95,4 +177,5 @@ const getMyEnrollments = async (req, res) => {
 module.exports = {
     requestEnrollment,
     getMyEnrollments,
+    cancelEnrollment,
 };

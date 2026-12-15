@@ -52,6 +52,11 @@ const learningResourceSchema = new mongoose.Schema(
       default: "",
     },
 
+    publicId: {
+      type: String,
+      default: "",
+    },
+
     fileSize: {
       type: Number,
       default: 0,

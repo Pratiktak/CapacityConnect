@@ -3,6 +3,7 @@ const express = require("express");
 const { protectRoute } = require("../middleware/auth.middleware.js");
 const authorizeRoles = require("../middleware/role.middleware");
 const validate = require("../middleware/validate.middleware.js");
+const { updateEnrollmentStatusValidator } = require("../validators/enrollment.validator.js");
 const { trainingRequirementValidator, updateTrainingRequirementValidator } = require("../validators/trainingRequirement.validator.js");
 
 const { 
@@ -63,7 +64,7 @@ router.patch("/courses/:courseId/publish", protectRoute, authorizeRoles("admin")
 // Get all pending enrollments
 router.get("/enrollments/pending", protectRoute, authorizeRoles("admin"), getPendingEnrollments);
 // Update enrollment status (approve or reject)
-router.patch("/enrollments/:enrollmentId/status", protectRoute, authorizeRoles("admin"), updateEnrollmentStatus);
+router.patch("/enrollments/:enrollmentId/status", protectRoute, authorizeRoles("admin"), updateEnrollmentStatusValidator, validate, updateEnrollmentStatus);
 
 // Create a new training requirement
 router.post("/training-requirements", protectRoute, authorizeRoles("admin"), trainingRequirementValidator, validate, createTrainingRequirement);

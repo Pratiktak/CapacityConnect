@@ -15,6 +15,8 @@ const createCourse = async (req, res) => {
             prerequisites,
             duration,
             level,
+            startDate,
+            endDate,
         } = req.body;
 
         // Validate requirement ID
@@ -70,6 +72,8 @@ const createCourse = async (req, res) => {
             prerequisites,
             duration,
             level,
+            startDate,
+            endDate,
         });
 
         return res.status(201).json({
@@ -183,17 +187,43 @@ const submitCourse = async (req, res) => {
 // Get all published courses for trainees
 const getPublishedCourses = async (req, res) => {
     try {
-        const courses = await Course.find({
+        const search = typeof req.query.search === "string"
+            ? req.query.search.trim()
+            : "";
+        const page = Number.isInteger(req.query.page) ? req.query.page : 1;
+        const limit = Number.isInteger(req.query.limit) ? req.query.limit : 10;
+        const skip = (page - 1) * limit;
+
+        const filter = {
             status: "published",
-        })
+        };
+
+        if (search) {
+            const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const searchRegex = new RegExp(escapedSearch, "i");
+            filter.$or = [
+                { title: searchRegex },
+                { description: searchRegex },
+            ];
+        }
+
+        const [courses, totalCourses] = await Promise.all([
+            Course.find(filter)
             .populate("trainer", "fullName")
             .populate("trainingRequirement", "title department")
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit),
+            Course.countDocuments(filter),
+        ]);
 
         return res.status(200).json({
             success: true,
             message: "Published courses fetched successfully",
-            totalCourses: courses.length,
+            totalCourses,
+            page,
+            limit,
+            totalPages: Math.ceil(totalCourses / limit),
             data: courses,
         });
 

@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
 
 const Progress = require("../models/progress.model.js");
 const Enrollment = require("../models/enrollment.model.js");
@@ -172,70 +173,10 @@ const markTopicCompleted = async (req, res) => {
             }
         );
 
-        // Get all published modules of this course
-        const modules = await CourseModule.find({
-            course: topic.module.course,
-            status: "published",
-        }).select("_id");
-
-        // Get all published topics of this course
-        const allTopics = await CourseTopic.find({
-            module: { $in: modules.map((item) => item._id) },
-            status: "published",
-        }).select("_id module");
-
-        // Get completed topic IDs
-        const completedTopicIds = new Set(
-            progress.completedTopics.map((id) => id.toString())
+        const completion = await calculateCourseCompletion(
+            topic.module.course,
+            req.user._id
         );
-
-        // Identify modules where every published topic is completed
-        const completedModuleIds = modules
-            .filter((module) => {
-                const moduleTopics = allTopics.filter(
-                    (item) => item.module.toString() === module._id.toString()
-                );
-
-                return (
-                    moduleTopics.length > 0 &&
-                    moduleTopics.every((item) =>
-                        completedTopicIds.has(item._id.toString())
-                    )
-                );
-            })
-            .map((item) => item._id);
-
-        // Calculate overall course completion
-        const totalTopics = allTopics.length;
-        const completedCount = allTopics.filter((item) =>
-            completedTopicIds.has(item._id.toString())
-        ).length;
-
-        const completionPercentage = totalTopics > 0
-            ? Math.round((completedCount / totalTopics) * 100)
-            : 0;
-
-        // Update progress record
-        progress.completedModules = completedModuleIds;
-        progress.completionPercentage = completionPercentage;
-        progress.completedAt =
-            completionPercentage === 100 ? new Date() : null;
-
-        await progress.save();
-
-        // Mark enrollment completed when all published topics are completed
-        if (completionPercentage === 100 && totalTopics > 0) {
-            await Enrollment.findOneAndUpdate(
-                {
-                    course: topic.module.course,
-                    trainee: req.user._id,
-                },
-                {
-                    status: "completed",
-                    completedAt: new Date(),
-                }
-            );
-        }
 
         return res.status(200).json({
             success: true,
@@ -245,6 +186,7 @@ const markTopicCompleted = async (req, res) => {
                 courseId: topic.module.course,
                 completedTopics: progress.completedTopics.length,
                 lastAccessedAt: progress.lastAccessedAt,
+                isComplete: completion.isComplete,
             },
         });
 

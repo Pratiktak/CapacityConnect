@@ -18,7 +18,7 @@ const userSchema = new mongoose.Schema(
         password: {
             type: String,
             required: true,
-            minlength: 6,
+            minlength: 8,
             trim: true,
         },
 
@@ -82,6 +82,13 @@ const userSchema = new mongoose.Schema(
         passwordChangedAt: {
             type: Date,
             default: undefined,
+            select: false,
+        },
+
+        tokenVersion: {
+            type: Number,
+            default: 0,
+            min: 0,
             select: false,
         },
     },

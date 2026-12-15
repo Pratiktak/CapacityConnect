@@ -1,4 +1,4 @@
-const crypto = require("crypto");
+const crypto = require("node:crypto");
 
 // Generate a secure random verification token
 const generateEmailVerificationToken = () => {

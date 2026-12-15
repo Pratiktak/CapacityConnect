@@ -70,6 +70,23 @@ const createCourseValidator = [
         .optional()
         .isIn(["beginner", "intermediate", "advanced"])
         .withMessage("Invalid course level"),
+
+    body("startDate")
+        .optional({ nullable: true })
+        .isISO8601()
+        .withMessage("Start date must be a valid ISO date"),
+
+    body("endDate")
+        .optional({ nullable: true })
+        .isISO8601()
+        .withMessage("End date must be a valid ISO date")
+        .custom((value, { req }) => {
+            if (value && req.body.startDate &&
+                new Date(value).getTime() <= new Date(req.body.startDate).getTime()) {
+                throw new Error("End date must be later than start date");
+            }
+            return true;
+        }),
 ];
 
 // Validate course updates

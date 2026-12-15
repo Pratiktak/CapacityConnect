@@ -1,5 +1,5 @@
 const PDFDocument = require("pdfkit");
-const crypto = require("crypto");
+const crypto = require("node:crypto");
 
 const { uploadFile } = require("../utils/uploadToCloudinary.js");
 
@@ -42,6 +42,7 @@ const generateCertificatePDF = async ({
 
                     resolve({
                         certificateUrl: uploadResult.secure_url,
+                        publicId: uploadResult.public_id,
                     });
                 } catch (error) {
                     reject(error);

@@ -35,6 +35,13 @@ const progressSchema = new mongoose.Schema(
       max: 100,
     },
 
+    topicCompletionPercentage: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
     lastAccessedAt: {
       type: Date,
       default: Date.now,

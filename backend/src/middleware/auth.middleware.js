@@ -25,7 +25,7 @@ const protectRoute = async (req, res, next) => {
 
         // 3. Find user in database
         const user = await User.findById(decoded.userId)
-            .select("_id fullName email role emailStatus approvalStatus accountStatus passwordChangedAt");
+            .select("_id fullName email role emailStatus approvalStatus accountStatus passwordChangedAt tokenVersion");
 
         if (!user) {
             return res.status(401).json({
@@ -35,10 +35,18 @@ const protectRoute = async (req, res, next) => {
         }
 
         // Reject JWTs issued before the password was changed
-        if (
-            user.passwordChangedAt &&
-            decoded.iat * 1000 < user.passwordChangedAt.getTime()
-        ) {
+        const passwordChangedSeconds = user.passwordChangedAt
+            ? Math.floor(user.passwordChangedAt.getTime() / 1000)
+            : null;
+
+        const versionMismatch = decoded.tokenVersion !== undefined &&
+            decoded.tokenVersion !== (user.tokenVersion || 0);
+
+        const legacyPasswordChanged = decoded.tokenVersion === undefined &&
+            passwordChangedSeconds !== null &&
+            decoded.iat <= passwordChangedSeconds;
+
+        if (versionMismatch || legacyPasswordChanged) {
             return res.status(401).json({
                 success: false,
                 message: "Session expired. Please log in again.",

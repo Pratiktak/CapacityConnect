@@ -4,6 +4,7 @@ const Assessment = require("../models/assessment.model.js");
 const AssessmentAttempt = require("../models/assessmentAttempt.model.js");
 const Enrollment = require("../models/enrollment.model.js");
 const CourseModule = require("../models/courseModule.model.js");
+const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
 
 // Start an assessment for the logged-in trainee
 const startAssessment = async (req, res) => {
@@ -28,6 +29,13 @@ const startAssessment = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "Published assessment not found",
+            });
+        }
+
+        if (assessment.dueDate && new Date(assessment.dueDate).getTime() <= Date.now()) {
+            return res.status(400).json({
+                success: false,
+                message: "The assessment due date has passed",
             });
         }
 
@@ -61,13 +69,65 @@ const startAssessment = async (req, res) => {
             }
         }
 
-        // Create a new attempt
-        const attempt = await AssessmentAttempt.create({
+        const now = new Date();
+        const durationExpiresAt = new Date(
+            now.getTime() + assessment.duration * 60 * 1000
+        );
+        const expiresAt = assessment.dueDate &&
+            new Date(assessment.dueDate).getTime() < durationExpiresAt.getTime()
+            ? new Date(assessment.dueDate)
+            : durationExpiresAt;
+
+        await AssessmentAttempt.updateMany(
+            {
+                assessment: assessment._id,
+                trainee: req.user._id,
+                status: "in-progress",
+                $or: [
+                    { expiresAt: { $ne: null, $lte: now } },
+                    { startedAt: { $lte: new Date(now.getTime() - assessment.duration * 60 * 1000) } },
+                ],
+            },
+            { $set: { status: "expired" } }
+        );
+
+        let attempt = await AssessmentAttempt.findOne({
             assessment: assessment._id,
             trainee: req.user._id,
-            totalMarks: assessment.totalMarks,
             status: "in-progress",
-        });
+            $or: [
+                { expiresAt: { $gt: now } },
+                { expiresAt: null },
+            ],
+        }).sort({ startedAt: -1 });
+
+        if (attempt && !attempt.expiresAt) {
+            attempt.expiresAt = expiresAt;
+            await attempt.save();
+        }
+
+        if (!attempt) {
+            const attemptedCount = await AssessmentAttempt.countDocuments({
+                assessment: assessment._id,
+                trainee: req.user._id,
+                status: { $in: ["in-progress", "submitted", "evaluated"] },
+            });
+
+            if (attemptedCount >= assessment.maxAttempts) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Maximum assessment attempts reached",
+                });
+            }
+
+            attempt = await AssessmentAttempt.create({
+                assessment: assessment._id,
+                trainee: req.user._id,
+                totalMarks: assessment.totalMarks,
+                status: "in-progress",
+                expiresAt,
+            });
+        }
 
         return res.status(201).json({
             success: true,
@@ -87,6 +147,35 @@ const startAssessment = async (req, res) => {
 
     } catch (error) {
         console.error("Start assessment error:", error);
+
+        if (error.code === 11000) {
+            const activeAttempt = await AssessmentAttempt.findOne({
+                assessment: req.params.assessmentId,
+                trainee: req.user._id,
+                status: "in-progress",
+            }).sort({ startedAt: -1 });
+
+            if (activeAttempt) {
+                const assessment = await Assessment.findById(req.params.assessmentId)
+                    .select("-questions.correctAnswer");
+
+                return res.status(201).json({
+                    success: true,
+                    message: "Assessment started successfully",
+                    attempt: {
+                        _id: activeAttempt._id,
+                        assessment: activeAttempt.assessment,
+                        title: assessment?.title,
+                        duration: assessment?.duration,
+                        totalMarks: activeAttempt.totalMarks,
+                        passingMarks: assessment?.passingMarks,
+                        questions: assessment?.questions,
+                        startedAt: activeAttempt.startedAt,
+                        status: activeAttempt.status,
+                    },
+                });
+            }
+        }
 
         return res.status(500).json({
             success: false,
@@ -131,6 +220,13 @@ const submitAssessment = async (req, res) => {
         }
 
         // Prevent multiple submissions
+        if (attempt.status === "expired") {
+            return res.status(400).json({
+                success: false,
+                message: "Assessment time has expired",
+            });
+        }
+
         if (attempt.status !== "in-progress") {
             return res.status(400).json({
                 success: false,
@@ -148,11 +244,38 @@ const submitAssessment = async (req, res) => {
             });
         }
 
+        if (assessment.dueDate && new Date(assessment.dueDate).getTime() <= Date.now()) {
+            if (attempt.status === "in-progress") {
+                attempt.status = "expired";
+                await attempt.save();
+
+                await calculateCourseCompletion(assessment.course, req.user._id);
+            }
+            return res.status(400).json({
+                success: false,
+                message: "The assessment due date has passed",
+            });
+        }
+
+        if (
+            attempt.expiresAt &&
+            new Date(attempt.expiresAt).getTime() <= Date.now()
+        ) {
+            attempt.status = "expired";
+            await attempt.save();
+            return res.status(400).json({
+                success: false,
+                message: "Assessment time has expired",
+            });
+        }
+
         // Check assessment duration
         const durationInMilliseconds = assessment.duration * 60 * 1000;
         const elapsedTime = Date.now() - attempt.startedAt.getTime();
 
         if (elapsedTime > durationInMilliseconds) {
+            attempt.status = "expired";
+            await attempt.save();
             return res.status(400).json({
                 success: false,
                 message: "Assessment time has expired",
@@ -200,10 +323,15 @@ const submitAssessment = async (req, res) => {
         attempt.score = score;
         attempt.totalMarks = assessment.totalMarks;
         attempt.isPassed = isPassed;
+        attempt.percentage = assessment.totalMarks > 0
+            ? (score / assessment.totalMarks) * 100
+            : 0;
         attempt.status = "evaluated";
         attempt.submittedAt = new Date();
 
         await attempt.save();
+
+        await calculateCourseCompletion(assessment.course, req.user._id);
 
         return res.status(200).json({
             success: true,

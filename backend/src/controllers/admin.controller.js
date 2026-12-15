@@ -3,6 +3,7 @@ const User = require("../models/user.model.js");
 const TrainerProfile = require("../models/trainerProfile.model.js");
 const Course = require("../models/course.model.js");
 const Enrollment = require("../models/enrollment.model.js");
+const { transitionEnrollment } = require("../utils/enrollmentTransitions.js");
 
 // Get all trainers waiting for admin approval
 const getPendingTrainers = async (req, res) => {
@@ -346,10 +347,10 @@ const updateEnrollmentStatus = async (req, res) => {
         }
 
         // Validate status
-        if (!["enrolled", "cancelled"].includes(status)) {
+        if (!["enrolled", "rejected"].includes(status)) {
             return res.status(400).json({
                 success: false,
-                message: "Status must be enrolled or cancelled",
+                message: "Status must be enrolled or rejected",
             });
         }
 
@@ -371,8 +372,14 @@ const updateEnrollmentStatus = async (req, res) => {
             });
         }
 
-        enrollment.status = status;
-        await enrollment.save();
+        await transitionEnrollment({
+            enrollment,
+            toStatus: status,
+            actorId: req.user._id,
+            reason: status === "rejected"
+                ? "Rejected by admin"
+                : "Approved by admin",
+        });
 
         return res.status(200).json({
             success: true,

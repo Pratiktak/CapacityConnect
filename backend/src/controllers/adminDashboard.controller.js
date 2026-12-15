@@ -62,14 +62,14 @@ const getAdminDashboard = async (req, res) => {
         const [
             totalEnrollments,
             pendingEnrollments,
-            approvedEnrollments,
+            rejectedEnrollments,
             activeEnrollments,
             completedEnrollments,
             cancelledEnrollments,
         ] = await Promise.all([
             Enrollment.countDocuments(),
             Enrollment.countDocuments({ status: "pending" }),
-            Enrollment.countDocuments({ status: "approved" }),
+            Enrollment.countDocuments({ status: "rejected" }),
             Enrollment.countDocuments({ status: "enrolled" }),
             Enrollment.countDocuments({ status: "completed" }),
             Enrollment.countDocuments({ status: "cancelled" }),
@@ -128,7 +128,7 @@ const getAdminDashboard = async (req, res) => {
                 enrollmentStatistics: {
                     totalEnrollments,
                     pendingEnrollments,
-                    approvedEnrollments,
+                    rejectedEnrollments,
                     activeEnrollments,
                     completedEnrollments,
                     cancelledEnrollments,
