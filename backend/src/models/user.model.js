@@ -1,0 +1,94 @@
+const mongoose = require("mongoose");
+
+const userSchema = new mongoose.Schema(
+    {
+        fullName: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+
+        email: {
+            type: String,
+            required: true,
+            unique: true,
+            trim: true,
+        },
+
+        password: {
+            type: String,
+            required: true,
+            minlength: 6,
+            trim: true,
+        },
+
+        role: {
+            type: String,
+            enum: ["trainee", "trainer", "admin"],
+            required: true
+        },
+
+        emailStatus: {
+            type: String,
+            enum: ["verified", "unverified"],
+            default: "unverified"
+        },
+
+        approvalStatus: {
+            type: String,
+            enum: ["pending", "approved", "rejected"],
+            default: "pending"
+        },
+
+        rejectionReason: {
+            type: String,
+            default: "",
+            trim: true,
+        },
+
+        accountStatus: {
+            type: String,
+            enum: ["active", "suspended"],
+            default: "active"
+        },
+
+        profileImage: {
+            type: String,
+            default: "",
+        },
+
+        emailVerificationToken: {
+            type: String,
+            default: undefined,
+            select: false,
+        },
+
+        emailVerificationExpires: {
+            type: Date,
+            default: undefined,
+            select: false,
+        },
+
+        passwordResetToken: {
+            type: String,
+            select: false,
+        },
+
+        passwordResetExpires: {
+            type: Date,
+            select: false,
+        },
+
+        passwordChangedAt: {
+            type: Date,
+            default: undefined,
+            select: false,
+        },
+    },
+    {
+        timestamps: true
+    }
+);
+
+const User = mongoose.model("User", userSchema);
+module.exports = User;

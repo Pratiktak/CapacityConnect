@@ -1,0 +1,189 @@
+ADMIN API -----------------------------------------------------------------------
+
+// Temporary route for testing admin authorization
+router.get("/test", protectRoute, authorizeRoles("admin"),
+    (req, res) => {
+        res.status(200).json({
+            success: true,
+            message: "Welcome Admin! Access granted.",
+        });
+    }
+);
+
+// Get all pending trainers
+router.get("/pending-trainers", protectRoute, authorizeRoles("admin"), getPendingTrainers);
+// Update trainer approval
+router.patch("/trainers/:trainerId/approval", protectRoute, authorizeRoles("admin"), updateTrainerApproval);
+// Get complete trainer profile
+router.get("/trainers/:trainerId/profile", protectRoute, authorizeRoles("admin"), getTrainerProfile );
+// Get all trainers 
+router.get("/trainers", protectRoute, authorizeRoles("admin"), getAllTrainers);
+
+// Get all courses pending admin approval
+router.get("/courses/pending", protectRoute, authorizeRoles("admin"), getPendingCourses);
+// Approve or reject a submitted course
+router.patch("/courses/:courseId/approval", protectRoute, authorizeRoles("admin"), updateCourseApproval);
+// Publish an approved course
+router.patch("/courses/:courseId/publish", protectRoute, authorizeRoles("admin"), publishCourse);
+
+// Get all pending enrollments
+router.get("/enrollments/pending", protectRoute, authorizeRoles("admin"), getPendingEnrollments);
+// Update enrollment status (approve or reject)
+router.patch("/enrollments/:enrollmentId/status", protectRoute, authorizeRoles("admin"), updateEnrollmentStatus);
+
+// Create a new training requirement
+router.post("/training-requirements", protectRoute, authorizeRoles("admin"), trainingRequirementValidator, validate, createTrainingRequirement);
+// Get all training requirements
+router.get("/training-requirements", protectRoute, authorizeRoles("admin"), getAllTrainingRequirements);
+// Get a single training requirement
+router.get("/training-requirements/:requirementId", protectRoute, authorizeRoles("admin"), getTrainingRequirementById);
+// Update training requirement by Id
+router.patch("/training-requirements/:requirementId", protectRoute, authorizeRoles("admin"), updateTrainingRequirementValidator, validate, updateTrainingRequirement);
+
+// Get trainers matching traning-requirements
+router.get("/training-requirements/:requirementId/matches", protectRoute, authorizeRoles("admin"), getTrainerMatchesController);
+// Get saved trainer matches for a training requirement
+router.get("/training-requirements/:requirementId/saved-matches", protectRoute, authorizeRoles("admin"), getSavedTrainerMatches);
+
+// Shortlist or reject a trainer
+router.patch("/training-requirements/:requirementId/matches/:trainerId/status", protectRoute, authorizeRoles("admin"), updateTrainerMatchStatus);
+// Select and assign a trainer
+router.patch("/training-requirements/:requirementId/matches/:trainerId/select", protectRoute, authorizeRoles("admin"), selectTrainer);
+
+// Get dashboard summary for the admin
+router.get("/dashboard", protectRoute, authorizeRoles("admin"), getAdminDashboard);
+
+ANNOUNCEMENT API -----------------------------------------------------------------------
+
+// Get announcements for logged-in user
+router.get("/", protectRoute, getAnnouncements);
+// Create announcement (Admin only)
+router.post("/", protectRoute, authorizeRoles("admin"), createAnnouncement);
+// Publish announcement (Admin only)
+router.patch("/:announcementId/publish", protectRoute, authorizeRoles("admin"), publishAnnouncement);
+// Archive announcement (Admin only)
+router.patch("/:announcementId/archive", protectRoute, authorizeRoles("admin"), archiveAnnouncement);
+
+AUTH API -----------------------------------------------------------------------
+
+router.post("/register", registerLimiter, registerValidator, validate, registerUser);
+router.post("/resend-verification", resendVerificationLimiter, resendVerificationValidator, validate, resendVerificationEmail);
+router.post("/verify-email", verifyEmail);
+router.post("/login", loginLimiter, loginValidator, validate, loginUser);
+router.post("/forgot-password", forgotPasswordLimiter, forgotPasswordValidator, validate, forgotPassword);
+router.post("/reset-password", resetPasswordValidator, validate, resetPassword);
+router.post("/logout", logoutUser);
+router.get("/me", protectRoute, getCurrentUser);
+
+CERTIFICATE API -----------------------------------------------------------------------
+
+// Generate certificate for a completed course
+router.post("/:courseId/generate", protectRoute, authorizeRoles("trainee"), generateCertificate);
+// Get all certificates of the logged-in trainee
+router.get("/", protectRoute, authorizeRoles("trainee"), getMyCertificates);
+// Public certificate verification
+router.get("/verify/:certificateId", verifyCertificate);
+
+FEEDBACK API -----------------------------------------------------------------------
+
+// Submit feedback (Trainee only)
+router.post("/:courseId", protectRoute, authorizeRoles("trainee"), submitFeedback);
+// Get logged-in trainee's feedback
+router.get("/my", protectRoute, authorizeRoles("trainee"), getMyFeedback);
+// Get feedback for a course (Trainer/Admin)
+router.get("/course/:courseId", protectRoute, authorizeRoles("trainer", "admin"), getCourseFeedback);
+// Admin can hide or restore feedback
+router.patch("/:feedbackId/status", protectRoute, authorizeRoles("admin"), updateFeedbackStatus);
+
+NOTIFICATION API -----------------------------------------------------------------------
+
+// Get all notifications for logged-in user
+router.get("/", protectRoute, getMyNotifications);
+// Get unread notification count
+router.get("/unread-count", protectRoute, getUnreadNotificationCount);
+// Mark all notifications as read
+router.patch("/read-all", protectRoute, markAllNotificationsAsRead);
+// Mark one notification as read
+router.patch("/:notificationId/read", protectRoute, markNotificationAsRead);
+
+TRAINEE API -----------------------------------------------------------------------
+
+
+// Get all published courses
+router.get("/courses", protectRoute, authorizeRoles("trainee"), getPublishedCourses);
+// Get details of a single published course
+router.get("/courses/:courseId", protectRoute, authorizeRoles("trainee"), getPublishedCourseById);
+
+// Request enrollment for a course by a trainee
+router.post("/courses/:courseId/enroll", protectRoute, authorizeRoles("trainee"), requestEnrollmentValidator, validate, requestEnrollment);
+// Get all enrollments of the logged-in trainee
+router.get("/my-enrollments", protectRoute, authorizeRoles("trainee"), getMyEnrollments);
+
+// Get published modules of an enrolled course
+router.get("/courses/:courseId/modules", protectRoute, authorizeRoles("trainee"), getCourseModules);
+// Get published topics of a module
+router.get("/courses/:courseId/modules/:moduleId/topics", protectRoute, authorizeRoles("trainee"), getModuleTopics);
+// Get active learning resources of a topic
+router.get("/courses/:courseId/modules/:moduleId/topics/:topicId/resources", protectRoute, authorizeRoles("trainee"), getTopicResources);
+
+// Get all assessments for a specific course for the logged-in trainee
+router.get("/courses/:courseId/assessments", protectRoute, authorizeRoles("trainee"), getCourseAssessments);
+// Start an assessment
+router.post("/assessments/:assessmentId/start", protectRoute, authorizeRoles("trainee"), startAssessment);
+// Submit an assessment attempt
+router.post("/assessment-attempts/:attemptId/submit", protectRoute, authorizeRoles("trainee"), submitAssessment);
+// Get my attempts for a specific assessment
+router.get("/assessments/:assessmentId/my-attempts", protectRoute, authorizeRoles("trainee"), getMyAssessmentAttempts);
+
+// Get progress of all enrolled courses
+router.get("/my-course-progress", protectRoute, authorizeRoles("trainee"), getMyAllCourseProgress);
+// Get progress of a specific course
+router.get("/courses/:courseId/progress", protectRoute, authorizeRoles("trainee"), getCourseProgress);
+// Mark a topic as completed
+router.patch("/topics/:topicId/complete", protectRoute, authorizeRoles("trainee"), markTopicCompleted);
+
+// Get dashboard summary for the logged-in trainee
+router.get("/dashboard", protectRoute, authorizeRoles("trainee"), getTraineeDashboard);
+
+TRAINER API -----------------------------------------------------------------------
+
+// Get assigned training requirements
+router.get("/assigned-requirements", protectRoute, authorizeRoles("trainer"), getAssignedRequirements);
+
+// Create a course for an assigned requirement
+router.post("/assigned-requirements/:requirementId/courses", protectRoute, authorizeRoles("trainer"), createCourseValidator, validate, createCourse);
+// Get courses created by the logged-in trainer
+router.get("/my-courses", protectRoute, authorizeRoles("trainer"), getMyCourses);
+// Submit a course for admin approval
+router.patch("/my-courses/:courseId/submit", protectRoute, authorizeRoles("trainer"), submitCourse);
+
+// Create a module for a course owned by the logged-in trainer
+router.post("/my-courses/:courseId/modules", protectRoute, authorizeRoles("trainer"), createCourseModuleValidator, validate, createCourseModule);
+// Get modules for a course owned by the logged-in trainer
+router.get("/my-courses/:courseId/modules", protectRoute, authorizeRoles("trainer"), getCourseModules);
+// Publish a course module
+router.patch("/my-courses/modules/:moduleId/publish", protectRoute, authorizeRoles("trainer"), publishCourseModule);
+
+// Create a topic within a module owned by the logged-in trainer
+router.post("/my-courses/modules/:moduleId/topics", protectRoute, authorizeRoles("trainer"), createCourseTopicValidator, validate, createCourseTopic);
+// Get topics for a module belonging to the logged-in trainer
+router.get("/my-courses/modules/:moduleId/topics", protectRoute, authorizeRoles("trainer"), getModuleTopics);
+// Publish a course topic
+router.patch("/my-courses/topics/:topicId/publish", protectRoute, authorizeRoles("trainer"), publishCourseTopic);
+
+// Create a learning resource for a topic owned by the logged-in trainer
+router.post("/my-courses/topics/:topicId/resources", protectRoute, authorizeRoles("trainer"), upload.single("file"), createLearningResourceValidator, validate, createLearningResource);
+// Get learning resources for a topic belonging to the logged-in trainer
+router.get("/my-courses/topics/:topicId/resources", protectRoute, authorizeRoles("trainer"), getTopicResources);
+// Archive a learning resource for a topic owned by the logged-in trainer
+router.patch("/my-courses/resources/:resourceId/archive", protectRoute, authorizeRoles("trainer"), archiveLearningResource);
+
+// create course-level or module-level MCQ assessments
+router.post("/my-courses/:courseId/assessments", protectRoute, authorizeRoles("trainer"), createAssessmentValidator, validate, createAssessment);
+// Get assessments for a specific course created by the logged-in trainer  
+router.get("/my-courses/:courseId/assessments", protectRoute, authorizeRoles("trainer"), getCourseAssessments);
+// Publish an assessment for a specific course created by the logged-in trainer
+router.patch("/my-courses/assessments/:assessmentId/publish", protectRoute, authorizeRoles("trainer"), publishAssessment);
+
+// Get dashboard summary for the logged-in trainer
+router.get("/dashboard", protectRoute, authorizeRoles("trainer"), getTrainerDashboard);

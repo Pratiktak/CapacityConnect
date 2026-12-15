@@ -1,0 +1,113 @@
+require('dotenv').config();
+const express = require("express");
+const cookieParser = require("cookie-parser");
+const cors = require("cors");
+
+const authRoutes = require("./routes/auth.route.js");
+const adminRoutes = require("./routes/admin.route.js");
+const trainerRoutes = require("./routes/trainer.route.js");
+const traineeRoutes = require("./routes/trainee.routes.js");
+const certificateRoutes = require("./routes/certificate.route.js");
+const feedbackRoutes = require("./routes/feedback.route.js");
+const announcementRoutes = require("./routes/announcement.route.js");
+const notificationRoutes = require("./routes/notification.route.js");
+
+const app = express();
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+app.use(cors({
+    origin: process.env.CLIENT_URL,
+    credentials: true
+}));
+
+app.use("/api/auth", authRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/trainer", trainerRoutes);
+app.use("/api/trainee", traineeRoutes);
+app.use("/api/certificates", certificateRoutes);
+app.use("/api/feedback", feedbackRoutes);
+app.use("/api/announcements", announcementRoutes);
+app.use("/api/notifications", notificationRoutes);
+
+app.get("/", (req, res) => {
+    res.send("hello");
+});
+
+// Handle routes that do not exist
+app.use((req, res) => {
+    return res.status(404).json({
+        success: false,
+        message: "Route not found",
+    });
+});
+
+// Global error handling middleware
+/*
+1. Handles file upload errors
+2. Handles invalid mongodb ids
+3. Handles duplicate database values
+4. Handles custom errors with status codes
+5. Keeps unexpected errors hidden from the client
+*/
+app.use((err, req, res, next) => {
+    console.error("Global Error:", err);
+
+    // Multer file upload errors
+    if (err instanceof require("multer").MulterError) {
+        if (err.code === "LIMIT_FILE_SIZE") {
+            return res.status(413).json({
+                success: false,
+                message: "File size must not exceed 50 MB",
+            });
+        }
+
+        return res.status(400).json({
+            success: false,
+            message: err.message,
+        });
+    }
+
+    // Unsupported file types
+    if (err.message === "Unsupported file type") {
+        return res.status(400).json({
+            success: false,
+            message: err.message,
+        });
+    }
+
+    // Invalid MongoDB ObjectId
+    if (err.name === "CastError") {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid resource ID",
+        });
+    }
+
+    // MongoDB duplicate key error
+    if (err.code === 11000) {
+        return res.status(409).json({
+            success: false,
+            message: "Duplicate value already exists",
+        });
+    }
+
+    // ensures malformed JSON receives the correct HTTP status
+    if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid JSON format",
+        });
+    }
+
+    // Default server error
+    return res.status(err.statusCode || 500).json({
+        success: false,
+        message: err.statusCode
+            ? err.message
+            : "Internal server error",
+    });
+});
+
+module.exports = app;
