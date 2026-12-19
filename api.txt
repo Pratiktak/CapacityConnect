@@ -219,12 +219,43 @@ router.get("/me", protectRoute, getCurrentUser);
 
 CERTIFICATE API -----------------------------------------------------------------------
 
+// Public certificate verification by certificate code. This route must remain
+// before /:id/download.
+// GET /api/certificates/verify/:certificateId
+// No authentication required. Valid response format is preserved. Revoked
+// responses include status=revoked, revokeReason and revokedAt, with no file URL.
+router.get("/verify/:certificateId", verifyCertificate);
+
 // Generate certificate for a completed course
 router.post("/:courseId/generate", protectRoute, authorizeRoles("trainee"), generateCertificate);
 // Get all certificates of the logged-in trainee
 router.get("/", protectRoute, authorizeRoles("trainee"), getMyCertificates);
-// Public certificate verification
-router.get("/verify/:certificateId", verifyCertificate);
+// Download by MongoDB certificate _id. Owner trainee or admin only. Owners
+// cannot download revoked certificates; admins may download them. New files
+// use authenticated Cloudinary storage and a 5-minute signed URL generated
+// after authorization/revocation checks. Legacy public certificates retain
+// their existing public URL until separately migrated.
+router.get("/:id/download", protectRoute, authorizeRoles("trainee", "admin"), downloadCertificate);
+
+ADMIN CERTIFICATE AND FEEDBACK API -----------------------------------------------
+
+// GET /api/admin/certificates
+// Admin only. Filters: course, trainee, status=issued|revoked, from/to ISO dates.
+// Pagination: page default 1, limit default 20, maximum 100. URLs and Cloudinary
+// public IDs are excluded. Revocation preserves the original certificate record.
+router.get("/certificates", protectRoute, authorizeRoles("admin"), getAdminCertificates);
+
+// PATCH /api/admin/certificates/:id/revoke
+// Admin only. Body: { reason } (required, 1-1000 characters). A conditional
+// issued-only update makes concurrent revocation atomic; later attempts return
+// 409 and cannot overwrite reason, date or administrator.
+router.patch("/certificates/:id/revoke", protectRoute, authorizeRoles("admin"), revokeCertificate);
+
+// GET /api/admin/feedback
+// Admin only. Filters: course, trainer, status=visible|hidden, rating=1..5,
+// from/to ISO dates. Pagination defaults to page 1 and limit 20 (maximum 100).
+// Trainee emails and private profile/authentication fields are never returned.
+router.get("/feedback", protectRoute, authorizeRoles("admin"), getAdminFeedback);
 
 FEEDBACK API -----------------------------------------------------------------------
 

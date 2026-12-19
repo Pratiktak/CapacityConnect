@@ -91,8 +91,44 @@ const {
 const {
     getAdminDashboard,
 } = require("../controllers/adminDashboard.controller.js");
+const {
+    getAdminCertificates,
+    revokeCertificate,
+    getAdminFeedback,
+} = require("../controllers/adminCertificateFeedback.controller.js");
+const {
+    adminCertificateListValidator,
+    adminCertificateParamValidator,
+    revokeCertificateValidator,
+    adminFeedbackListValidator,
+} = require("../validators/adminCertificateFeedback.validator.js");
 
 const router = express.Router();
+
+router.get(
+    "/certificates",
+    protectRoute,
+    authorizeRoles("admin"),
+    adminCertificateListValidator,
+    validate,
+    getAdminCertificates
+);
+router.patch(
+    "/certificates/:id/revoke",
+    protectRoute,
+    authorizeRoles("admin"),
+    revokeCertificateValidator,
+    validate,
+    revokeCertificate
+);
+router.get(
+    "/feedback",
+    protectRoute,
+    authorizeRoles("admin"),
+    adminFeedbackListValidator,
+    validate,
+    getAdminFeedback
+);
 
 router.get(
     "/cloudinary-cleanup",

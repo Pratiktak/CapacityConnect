@@ -30,6 +30,12 @@ const certificateSchema = new mongoose.Schema(
       default: "",
     },
 
+    storageType: {
+      type: String,
+      enum: ["public", "authenticated"],
+      default: "public",
+    },
+
     issuedAt: {
       type: Date,
       default: Date.now,
@@ -39,6 +45,24 @@ const certificateSchema = new mongoose.Schema(
       type: String,
       enum: ["issued", "revoked"],
       default: "issued",
+    },
+
+    revokedAt: {
+      type: Date,
+      default: null,
+    },
+
+    revokedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    revokeReason: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 1000,
     },
   },
   {

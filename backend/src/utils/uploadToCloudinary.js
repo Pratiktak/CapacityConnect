@@ -53,7 +53,8 @@ const uploadAuthenticatedFile = (
     fileBuffer,
     originalFileName,
     mimeType,
-    publicId
+    publicId,
+    folder = "capacity-connect/trainer-documents"
 ) => {
     return new Promise((resolve, reject) => {
         const isImage = typeof mimeType === "string" &&
@@ -66,7 +67,7 @@ const uploadAuthenticatedFile = (
         const options = {
             resource_type: cloudinaryResourceType,
             type: "authenticated",
-            folder: "capacity-connect/trainer-documents",
+            folder,
             public_id: resolvedPublicId,
             unique_filename: true,
             overwrite: false,

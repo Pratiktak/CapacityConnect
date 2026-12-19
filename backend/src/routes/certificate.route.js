@@ -8,10 +8,24 @@ const { param } = require("express-validator");
 const {
     generateCertificate,
     getMyCertificates,
+    downloadCertificate,
     verifyCertificate,
 } = require("../controllers/certificate.controller.js");
 
 const router = express.Router();
+
+// Fixed public route must precede certificate ID parameter routes.
+router.get("/verify/:certificateId", verifyCertificate);
+
+// Certificate download by MongoDB _id.
+router.get(
+    "/:id/download",
+    protectRoute,
+    authorizeRoles("trainee", "admin"),
+    param("id").isMongoId().withMessage("Invalid certificate ID"),
+    validate,
+    downloadCertificate
+);
 
 // Generate certificate for a completed course
 router.post(
@@ -24,7 +38,4 @@ router.post(
 );
 // Get all certificates of the logged-in trainee
 router.get("/", protectRoute, authorizeRoles("trainee"), getMyCertificates);
-// Public certificate verification
-router.get("/verify/:certificateId", verifyCertificate);
-
 module.exports = router;

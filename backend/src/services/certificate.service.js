@@ -1,7 +1,7 @@
 const PDFDocument = require("pdfkit");
 const crypto = require("node:crypto");
 
-const { uploadFile } = require("../utils/uploadToCloudinary.js");
+const { uploadAuthenticatedFile } = require("../utils/uploadToCloudinary.js");
 
 // Generate a unique certificate ID
 const generateCertificateId = () => {
@@ -33,9 +33,10 @@ const generateCertificatePDF = async ({
                 try {
                     const pdfBuffer = Buffer.concat(chunks);
 
-                    const uploadResult = await uploadFile(
+                    const uploadResult = await uploadAuthenticatedFile(
                         pdfBuffer,
-                        "document",
+                        `${certificateId}.pdf`,
+                        "application/pdf",
                         certificateId,
                         "capacity-connect/certificates"
                     );

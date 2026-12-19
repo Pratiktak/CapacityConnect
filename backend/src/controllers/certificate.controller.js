@@ -5,6 +5,7 @@ const Course = require("../models/course.model.js");
 const Progress = require("../models/progress.model.js");
 const Enrollment = require("../models/enrollment.model.js");
 const User = require("../models/user.model.js");
+const { getAuthenticatedDocumentUrl } = require("../utils/uploadToCloudinary.js");
 const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
 const { notifyBestEffort } = require("../services/notification.service.js");
 
@@ -12,6 +13,13 @@ const {
     generateCertificateId,
     generateCertificatePDF,
 } = require("../services/certificate.service.js");
+
+const publicCertificate = (certificate) => {
+    const data = certificate.toObject ? certificate.toObject() : { ...certificate };
+    delete data.certificateUrl;
+    delete data.publicId;
+    return data;
+};
 
 // Generate certificate for a completed course
 const generateCertificate = async (req, res) => {
@@ -35,6 +43,21 @@ const generateCertificate = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "Course not found",
+            });
+        }
+
+        // A certificate record is permanent. This check includes revoked
+        // records and prevents re-issuance before any completion recalculation
+        // or Cloudinary upload can occur.
+        const existingCertificate = await Certificate.findOne({
+            course: courseId,
+            trainee: traineeId,
+        });
+        if (existingCertificate) {
+            return res.status(409).json({
+                success: false,
+                message: "Certificate has already been generated",
+                data: publicCertificate(existingCertificate),
             });
         }
 
@@ -78,20 +101,6 @@ const generateCertificate = async (req, res) => {
             });
         }
 
-        // Prevent duplicate certificates
-        const existingCertificate = await Certificate.findOne({
-            course: courseId,
-            trainee: traineeId,
-        });
-
-        if (existingCertificate) {
-            return res.status(409).json({
-                success: false,
-                message: "Certificate has already been generated",
-                data: existingCertificate,
-            });
-        }
-
         // Fetch trainee details
         const trainee = await User.findById(traineeId)
             .select("fullName");
@@ -122,6 +131,7 @@ const generateCertificate = async (req, res) => {
             certificateId,
             certificateUrl,
             publicId,
+            storageType: "authenticated",
             issuedAt,
         });
 
@@ -136,7 +146,7 @@ const generateCertificate = async (req, res) => {
         return res.status(201).json({
             success: true,
             message: "Certificate generated successfully",
-            data: certificate,
+            data: publicCertificate(certificate),
         });
 
     } catch (error) {
@@ -162,6 +172,7 @@ const getMyCertificates = async (req, res) => {
         const certificates = await Certificate.find({
             trainee: req.user._id,
         })
+            .select("-certificateUrl -publicId")
             .populate("course", "title description")
             .sort({ issuedAt: -1 });
 
@@ -179,6 +190,51 @@ const getMyCertificates = async (req, res) => {
             success: false,
             message: "Failed to fetch certificates",
         });
+    }
+};
+
+// Download a certificate only after ownership/role and revocation checks.
+const downloadCertificate = async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ success: false, message: "Invalid certificate ID" });
+        }
+
+        const certificate = await Certificate.findById(id).select("-__v");
+        if (!certificate) {
+            return res.status(404).json({ success: false, message: "Certificate not found" });
+        }
+
+        const isAdmin = req.user.role === "admin";
+        const isOwner = certificate.trainee.toString() === req.user._id.toString();
+        if (!isAdmin && !isOwner) {
+            return res.status(403).json({ success: false, message: "You are not authorized to download this certificate" });
+        }
+        if (certificate.status === "revoked" && !isAdmin) {
+            return res.status(403).json({ success: false, message: "Revoked certificates cannot be downloaded by their owner" });
+        }
+
+        const url = certificate.storageType === "authenticated" && certificate.publicId
+            ? getAuthenticatedDocumentUrl({
+                publicId: certificate.publicId,
+                originalName: `${certificate.certificateId}.pdf`,
+                resourceType: "raw",
+            })
+            : certificate.certificateUrl;
+
+        if (!url) {
+            return res.status(404).json({ success: false, message: "Certificate file is unavailable" });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Certificate download URL generated successfully",
+            data: { url, expiresInSeconds: certificate.storageType === "authenticated" ? 300 : null },
+        });
+    } catch (error) {
+        console.error("Download certificate error:", error);
+        return res.status(500).json({ success: false, message: "Failed to generate certificate download URL" });
     }
 };
 
@@ -212,19 +268,25 @@ const verifyCertificate = async (req, res) => {
 
         const isValid = certificate.status === "issued";
 
+        const data = {
+            isValid,
+            certificateId: certificate.certificateId,
+            traineeName: certificate.trainee?.fullName,
+            courseName: certificate.course?.title,
+            issuedAt: certificate.issuedAt,
+            status: certificate.status,
+        };
+        if (!isValid) {
+            data.revokeReason = certificate.revokeReason;
+            data.revokedAt = certificate.revokedAt;
+        }
+
         return res.status(200).json({
             success: true,
             message: isValid
                 ? "Certificate is valid"
                 : "This certificate has been revoked",
-            data: {
-                isValid,
-                certificateId: certificate.certificateId,
-                traineeName: certificate.trainee?.fullName,
-                courseName: certificate.course?.title,
-                issuedAt: certificate.issuedAt,
-                status: certificate.status,
-            },
+            data,
         });
 
     } catch (error) {
@@ -240,5 +302,6 @@ const verifyCertificate = async (req, res) => {
 module.exports = {
     generateCertificate,
     getMyCertificates,
+    downloadCertificate,
     verifyCertificate,
 };
