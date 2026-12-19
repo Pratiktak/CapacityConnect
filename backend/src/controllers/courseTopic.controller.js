@@ -3,6 +3,14 @@ const mongoose = require("mongoose");
 const Course = require("../models/course.model.js");
 const CourseModule = require("../models/courseModule.model.js");
 const CourseTopic = require("../models/courseTopic.model.js");
+const Progress = require("../models/progress.model.js");
+const Assessment = require("../models/assessment.model.js");
+const AssessmentAttempt = require("../models/assessmentAttempt.model.js");
+const Enrollment = require("../models/enrollment.model.js");
+const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
+const LearningResource = require("../models/learningResource.model.js");
+const { createCleanupTask, processOneCleanupTask } =
+    require("../services/cloudinaryCleanup.service.js");
 
 // Create a topic inside a module belonging to the logged-in trainer
 const createCourseTopic = async (req, res) => {
@@ -50,6 +58,13 @@ const createCourseTopic = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "Module not found or you are not its trainer",
+            });
+        }
+
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
             });
         }
 
@@ -193,6 +208,13 @@ const publishCourseTopic = async (req, res) => {
             });
         }
 
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
+            });
+        }
+
         // Ensure parent module is published
         if (courseModule.status !== "published") {
             return res.status(400).json({
@@ -221,8 +243,294 @@ const publishCourseTopic = async (req, res) => {
     }
 };
 
+const findOwnedTopicCourse = async (topicId, trainerId) => {
+    const topic = await CourseTopic.findById(topicId);
+    if (!topic) {
+        return { topic: null, courseModule: null, course: null };
+    }
+    const courseModule = await CourseModule.findById(topic.module);
+    if (!courseModule) {
+        return { topic, courseModule: null, course: null };
+    }
+    const course = await Course.findOne({
+        _id: courseModule.course,
+        trainer: trainerId,
+    });
+    return { topic, courseModule, course };
+};
+
+const topicHasProgressOrAttempts = async (topic, courseModule) => {
+    const progress = await Progress.findOne({
+        course: courseModule.course,
+        completedTopics: topic._id,
+    }).select("_id");
+    if (progress) {
+        return true;
+    }
+
+    const assessmentIds = await Assessment.find({
+        course: courseModule.course,
+        module: courseModule._id,
+    }).distinct("_id");
+    return AssessmentAttempt.exists({
+        assessment: { $in: assessmentIds },
+    });
+};
+
+const recalculatePublishedTopicChanges = async (courseId) => {
+    const enrollments = await Enrollment.find({
+        course: courseId,
+        status: { $in: ["enrolled", "completed"] },
+    }).select("trainee");
+    for (const enrollment of enrollments) {
+        await calculateCourseCompletion(courseId, enrollment.trainee);
+    }
+};
+
+const updateTrainerTopic = async (req, res) => {
+    try {
+        const { topic, courseModule, course } =
+            await findOwnedTopicCourse(req.params.topicId, req.user._id);
+        if (!topic || !courseModule || !course) {
+            return res.status(404).json({
+                success: false,
+                message: "Course topic not found or access denied",
+            });
+        }
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
+            });
+        }
+        if (["submitted", "approved"].includes(course.status)) {
+            return res.status(409).json({
+                success: false,
+                message: `Cannot edit a topic while the course is ${course.status}`,
+            });
+        }
+
+        const allowedFields = course.status === "published"
+            ? ["title", "description", "learningObjectives"]
+            : ["title", "description", "learningObjectives", "estimatedDuration", "order"];
+
+        for (const field of allowedFields) {
+            if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+                topic[field] = req.body[field];
+            }
+        }
+        await topic.save();
+        if (course.status === "published") {
+            await recalculatePublishedTopicChanges(courseModule.course);
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Course topic updated successfully",
+            data: topic,
+        });
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "A topic with this order already exists",
+            });
+        }
+        console.error("Update trainer topic error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update course topic",
+        });
+    }
+};
+
+const deleteTrainerTopic = async (req, res) => {
+    try {
+        const { topic, courseModule, course } =
+            await findOwnedTopicCourse(req.params.topicId, req.user._id);
+        if (!topic || !courseModule || !course) {
+            return res.status(404).json({
+                success: false,
+                message: "Course topic not found or access denied",
+            });
+        }
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
+            });
+        }
+        if (["submitted", "approved"].includes(course.status)) {
+            return res.status(409).json({
+                success: false,
+                message: `Cannot delete a topic while the course is ${course.status}`,
+            });
+        }
+        if (course.status === "published" &&
+            await topicHasProgressOrAttempts(topic, courseModule)) {
+            return res.status(409).json({
+                success: false,
+                message: "Topic cannot be deleted because trainees have progress or assessment attempts",
+            });
+        }
+
+        const resources = await LearningResource.find({ topic: topic._id })
+            .select("publicId resourceType");
+        for (const resource of resources) {
+            if (resource.publicId) {
+                await createCleanupTask({
+                    publicId: resource.publicId,
+                    resourceType: resource.resourceType === "video" ? "video" : "raw",
+                    reason: "resource_deletion",
+                    trainerId: req.user._id,
+                    armed: true,
+                });
+            }
+        }
+        await LearningResource.deleteMany({ topic: topic._id });
+        await topic.deleteOne();
+        for (const resource of resources) {
+            if (resource.publicId) {
+                await processOneCleanupTask();
+            }
+        }
+        if (course.status === "published") {
+            await recalculatePublishedTopicChanges(courseModule.course);
+        }
+        return res.status(200).json({
+            success: true,
+            message: "Course topic deleted successfully",
+        });
+    } catch (error) {
+        console.error("Delete trainer topic error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to delete course topic",
+        });
+    }
+};
+
+const reorderTrainerTopic = async (req, res) => {
+    try {
+        const { topic, courseModule, course } =
+            await findOwnedTopicCourse(req.params.topicId, req.user._id);
+        if (!topic || !courseModule || !course) {
+            return res.status(404).json({
+                success: false,
+                message: "Course topic not found or access denied",
+            });
+        }
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
+            });
+        }
+        if (["submitted", "approved"].includes(course.status)) {
+            return res.status(409).json({
+                success: false,
+                message: `Cannot reorder a topic while the course is ${course.status}`,
+            });
+        }
+        if (course.status === "published" &&
+            await topicHasProgressOrAttempts(topic, courseModule)) {
+            return res.status(409).json({
+                success: false,
+                message: "Topic cannot be reordered because trainees have progress or assessment attempts",
+            });
+        }
+
+        const requestedOrder = req.body.order;
+        const siblings = await CourseTopic.find({ module: topic.module })
+            .sort({ order: 1 });
+        if (requestedOrder > siblings.length) {
+            return res.status(400).json({
+                success: false,
+                message: "Requested order exceeds the number of topics",
+            });
+        }
+
+        const remaining = siblings.filter((item) =>
+            item._id.toString() !== topic._id.toString()
+        );
+        remaining.splice(requestedOrder - 1, 0, topic);
+
+        await CourseTopic.updateMany(
+            { module: topic.module },
+            { $inc: { order: siblings.length + 100 } }
+        );
+        for (let index = 0; index < remaining.length; index += 1) {
+            remaining[index].order = index + 1;
+            await remaining[index].save();
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Course topic reordered successfully",
+            data: remaining,
+        });
+    } catch (error) {
+        console.error("Reorder trainer topic error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to reorder course topic",
+        });
+    }
+};
+
+const unpublishTrainerTopic = async (req, res) => {
+    try {
+        const { topic, courseModule, course } =
+            await findOwnedTopicCourse(req.params.topicId, req.user._id);
+        if (!topic || !courseModule || !course) {
+            return res.status(404).json({
+                success: false,
+                message: "Course topic not found or access denied",
+            });
+        }
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
+            });
+        }
+        if (["submitted", "approved"].includes(course.status)) {
+            return res.status(409).json({
+                success: false,
+                message: `Cannot unpublish a topic while the course is ${course.status}`,
+            });
+        }
+        if (course.status === "published" &&
+            await topicHasProgressOrAttempts(topic, courseModule)) {
+            return res.status(409).json({
+                success: false,
+                message: "Topic cannot be unpublished because trainees have progress or assessment attempts",
+            });
+        }
+
+        topic.status = "draft";
+        await topic.save();
+        await recalculatePublishedTopicChanges(courseModule.course);
+        return res.status(200).json({
+            success: true,
+            message: "Course topic unpublished successfully",
+            data: topic,
+        });
+    } catch (error) {
+        console.error("Unpublish trainer topic error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to unpublish course topic",
+        });
+    }
+};
+
 module.exports = {
     createCourseTopic,
     getModuleTopics,
     publishCourseTopic,
+    updateTrainerTopic,
+    deleteTrainerTopic,
+    reorderTrainerTopic,
+    unpublishTrainerTopic,
 };

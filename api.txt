@@ -19,6 +19,146 @@ router.get("/trainers/:trainerId/profile", protectRoute, authorizeRoles("admin")
 // Get all trainers 
 router.get("/trainers", protectRoute, authorizeRoles("admin"), getAllTrainers);
 
+// Admin user management
+// GET /api/admin/users
+// Required role: admin
+// Search: search fullName and email (trimmed, maximum 200 characters)
+// Filters: role=trainee|trainer|admin, accountStatus=active|suspended,
+// approvalStatus=pending|approved|rejected, emailStatus=verified|unverified
+// Pagination: page (default 1, positive integer), limit (default 20,
+// positive integer, maximum 100)
+// Response fields: success, message, count, page, limit, totalPages, data[]
+// Password, password reset tokens, email verification tokens, token version
+// and password-change fields are excluded.
+// 400: invalid pagination/filter values or invalid query values
+// 401: missing/invalid/expired authentication
+// 403: caller is not an admin
+router.get("/users", protectRoute, authorizeRoles("admin"), adminUserListValidator, validate, getUsers);
+
+// GET /api/admin/trainees
+// Required role: admin
+// Search: search trainee fullName and email (trimmed, maximum 200 characters)
+// Filters: accountStatus=active|suspended,
+// approvalStatus=pending|approved|rejected, emailStatus=verified|unverified
+// Pagination: page (default 1, positive integer), limit (default 20,
+// positive integer, maximum 100)
+// Response fields: success, message, count, page, limit, totalPages, data[]
+// Only role=trainee accounts are returned; sensitive authentication fields
+// are excluded.
+// 400: invalid pagination/filter values
+// 401: missing/invalid/expired authentication
+// 403: caller is not an admin
+router.get("/trainees", protectRoute, authorizeRoles("admin"), adminTraineeListValidator, validate, getTrainees);
+
+// GET /api/admin/users/:userId
+// Required role: admin
+// Path parameter: userId valid MongoDB ObjectId
+// Response fields: success, message, data with public user profile/status fields
+// Password, password reset tokens, email verification tokens, token version
+// and password-change fields are excluded.
+// 400: invalid userId
+// 401: missing/invalid/expired authentication
+// 403: caller is not an admin
+// 404: user not found
+router.get("/users/:userId", protectRoute, authorizeRoles("admin"), adminUserParamValidator, validate, getUserById);
+
+// PATCH /api/admin/users/:userId/status
+// Required role: admin
+// Path parameter: userId valid MongoDB ObjectId
+// Body: { accountStatus: "active" | "suspended" }
+// An admin cannot suspend themselves or the last active admin.
+// Concurrent status changes are serialized by a shared database lock.
+// Response fields: success, message, data with public user profile/status fields
+// Sensitive authentication fields are excluded.
+// 400: invalid userId or invalid accountStatus
+// 401: missing/invalid/expired authentication
+// 403: caller is not an admin or attempted self-suspension
+// 404: user not found
+// 409: already in target status, last-admin protection, concurrent lock conflict,
+// or concurrent account status change
+// 503: database safety mechanism unavailable
+router.patch("/users/:userId/status", protectRoute, authorizeRoles("admin"), adminUserStatusValidator, validate, updateUserStatus);
+
+// Admin course management
+// GET /api/admin/courses
+// Required role: admin
+// Search: search title and description (trimmed, maximum 200 characters)
+// Filters: status=draft|submitted|approved|published|rejected|archived,
+// trainer valid trainer ObjectId, requirement valid training requirement ObjectId
+// Pagination: page (default 1, positive integer), limit (default 20,
+// positive integer, maximum 100)
+// Response fields: success, message, count, page, limit, totalPages,
+// data[] with populated trainer and training requirement
+// 400: invalid search, filter, pagination or ObjectId
+// 401: missing/invalid/expired authentication
+// 403: caller is not an admin
+router.get("/courses", protectRoute, authorizeRoles("admin"), adminCourseListValidator, validate, getAdminCourses);
+
+// GET /api/admin/courses/:courseId
+// Required role: admin
+// Path parameter: courseId valid MongoDB ObjectId
+// Response fields: course, summary, modules, topics, resources, assessments
+// Sensitive trainer and assessment secret fields are excluded
+// 400: invalid courseId
+// 401: missing/invalid/expired authentication
+// 403: caller is not an admin
+// 404: course not found
+router.get("/courses/:courseId", protectRoute, authorizeRoles("admin"), adminCourseParamValidator, validate, getAdminCourseById);
+
+// PATCH /api/admin/courses/:courseId/unpublish
+// Required role: admin
+// Path parameter: courseId valid MongoDB ObjectId
+// Valid transition: published -> approved
+// Response fields: success, message, data
+// 400: invalid courseId
+// 401: missing/invalid/expired authentication
+// 403: caller is not an admin
+// 404: course not found
+// 409: course is not currently published
+router.patch("/courses/:courseId/unpublish", protectRoute, authorizeRoles("admin"), adminCourseParamValidator, validate, unpublishAdminCourse);
+
+// PATCH /api/admin/courses/:courseId/archive
+// Required role: admin
+// Path parameter: courseId valid MongoDB ObjectId
+// Valid transition: any non-archived course status -> archived
+// Archiving does not delete or change enrollments, progress, attempts or certificates
+// Archived courses reject module/topic/resource/assessment creation and
+// module/topic publishing with 409 Conflict
+// Response fields: success, message, data
+// 400: invalid courseId
+// 401: missing/invalid/expired authentication
+// 403: caller is not an admin
+// 404: course not found
+// 409: course is already archived
+router.patch("/courses/:courseId/archive", protectRoute, authorizeRoles("admin"), adminCourseParamValidator, validate, archiveAdminCourse);
+
+// Admin enrollment management
+// GET /api/admin/enrollments
+// Required role: admin
+// Search: search matching course title/description and trainee fullName/email
+// Filters: course valid course ObjectId, trainee valid trainee ObjectId,
+// status=pending|enrolled|completed|rejected|cancelled
+// Pagination: page (default 1, positive integer), limit (default 20,
+// positive integer, maximum 100)
+// Response fields: success, message, count, page, limit, totalPages,
+// data[] with populated course and trainee public fields
+// Password, reset tokens and verification tokens are excluded
+// 400: invalid search, filter, pagination or ObjectId
+// 401: missing/invalid/expired authentication
+// 403: caller is not an admin
+router.get("/enrollments", protectRoute, authorizeRoles("admin"), adminEnrollmentListValidator, validate, getAdminEnrollments);
+
+// GET /api/admin/enrollments/:enrollmentId
+// Required role: admin
+// Path parameter: enrollmentId valid MongoDB ObjectId
+// Response fields: enrollment with public course/trainee fields and progress
+// Password, reset tokens and verification tokens are excluded
+// 400: invalid enrollmentId
+// 401: missing/invalid/expired authentication
+// 403: caller is not an admin
+// 404: enrollment not found
+router.get("/enrollments/:enrollmentId", protectRoute, authorizeRoles("admin"), adminEnrollmentParamValidator, validate, getAdminEnrollmentById);
+
 // Get all courses pending admin approval
 router.get("/courses/pending", protectRoute, authorizeRoles("admin"), getPendingCourses);
 // Approve or reject a submitted course
@@ -39,6 +179,8 @@ router.get("/training-requirements", protectRoute, authorizeRoles("admin"), getA
 router.get("/training-requirements/:requirementId", protectRoute, authorizeRoles("admin"), getTrainingRequirementById);
 // Update training requirement by Id
 router.patch("/training-requirements/:requirementId", protectRoute, authorizeRoles("admin"), updateTrainingRequirementValidator, validate, updateTrainingRequirement);
+// Close a training requirement
+router.patch("/training-requirements/:requirementId/close", protectRoute, authorizeRoles("admin"), closeTrainingRequirement);
 
 // Get trainers matching traning-requirements
 router.get("/training-requirements/:requirementId/matches", protectRoute, authorizeRoles("admin"), getTrainerMatchesController);
@@ -105,6 +247,30 @@ router.get("/unread-count", protectRoute, getUnreadNotificationCount);
 router.patch("/read-all", protectRoute, markAllNotificationsAsRead);
 // Mark one notification as read
 router.patch("/:notificationId/read", protectRoute, markNotificationAsRead);
+// Delete one notification owned by the logged-in user
+// DELETE /api/notifications/:notificationId
+// Role: any authenticated user; the recipient must match the caller.
+// Invalid ObjectId returns 400; a notification belonging to another user
+// returns 404. Notifications created by the service are deduplicated by a
+// unique recipient/type/relatedId key, skip suspended users, and duplicate-key
+// races are treated as already-notified rather than as business failures.
+router.delete("/:notificationId", protectRoute, deleteNotification);
+
+// Phase 5A notification triggers
+// Trainer approval/rejection: trainer_approval, related trainer ID,
+// events trainer-approved/trainer-rejected.
+// Trainer selection: course_assignment, related training requirement ID,
+// event trainer-selected.
+// Course approval/rejection/publication: course_update, related course ID,
+// events course-approved/course-rejected/course-published.
+// Enrollment approval/rejection/re-request: enrollment, related enrollment ID,
+// events enrollment-approved/enrollment-rejected/enrollment-rerequested.
+// Certificate issuance: certificate, related certificate ID,
+// event certificate-issued.
+// Assessment publication: assessment, related assessment ID,
+// event assessment-published.
+// Notifications are emitted only after the corresponding save/transaction
+// succeeds. Delivery is best effort and never changes a successful response.
 
 TRAINEE API -----------------------------------------------------------------------
 
@@ -118,6 +284,8 @@ router.get("/courses/:courseId", protectRoute, authorizeRoles("trainee"), getPub
 router.post("/courses/:courseId/enroll", protectRoute, authorizeRoles("trainee"), requestEnrollmentValidator, validate, requestEnrollment);
 // Get all enrollments of the logged-in trainee
 router.get("/my-enrollments", protectRoute, authorizeRoles("trainee"), getMyEnrollments);
+// Cancel a pending enrollment owned by the logged-in trainee
+router.patch("/enrollments/:enrollmentId/cancel", protectRoute, authorizeRoles("trainee"), cancelEnrollment);
 
 // Get published modules of an enrolled course
 router.get("/courses/:courseId/modules", protectRoute, authorizeRoles("trainee"), getCourseModules);
@@ -132,6 +300,9 @@ router.get("/courses/:courseId/assessments", protectRoute, authorizeRoles("train
 router.post("/assessments/:assessmentId/start", protectRoute, authorizeRoles("trainee"), startAssessment);
 // Submit an assessment attempt
 router.post("/assessment-attempts/:attemptId/submit", protectRoute, authorizeRoles("trainee"), submitAssessment);
+// Get one attempt result; only the owning trainee may access it. Correct
+// answers are hidden until the due date passes or maxAttempts is exhausted.
+router.get("/assessment-attempts/:attemptId", protectRoute, authorizeRoles("trainee"), getAssessmentAttemptResult);
 // Get my attempts for a specific assessment
 router.get("/assessments/:assessmentId/my-attempts", protectRoute, authorizeRoles("trainee"), getMyAssessmentAttempts);
 
@@ -156,6 +327,15 @@ router.post("/assigned-requirements/:requirementId/courses", protectRoute, autho
 router.get("/my-courses", protectRoute, authorizeRoles("trainer"), getMyCourses);
 // Submit a course for admin approval
 router.patch("/my-courses/:courseId/submit", protectRoute, authorizeRoles("trainer"), submitCourse);
+
+// Trainer monitoring (approved trainer; every endpoint verifies course ownership)
+// GET /api/trainer/my-courses/:courseId/enrollments
+// GET /api/trainer/my-courses/:courseId/progress
+// GET /api/trainer/my-courses/:courseId/assessments/:assessmentId/attempts
+// GET /api/trainer/my-courses/:courseId/analytics
+// All listing endpoints validate ObjectIds, support page/limit (1..100),
+// exclude authentication secrets, and return only trainees enrolled in the
+// owned course. Analytics safely returns zero metrics for empty datasets.
 
 // Create a module for a course owned by the logged-in trainer
 router.post("/my-courses/:courseId/modules", protectRoute, authorizeRoles("trainer"), createCourseModuleValidator, validate, createCourseModule);
@@ -184,6 +364,55 @@ router.post("/my-courses/:courseId/assessments", protectRoute, authorizeRoles("t
 router.get("/my-courses/:courseId/assessments", protectRoute, authorizeRoles("trainer"), getCourseAssessments);
 // Publish an assessment for a specific course created by the logged-in trainer
 router.patch("/my-courses/assessments/:assessmentId/publish", protectRoute, authorizeRoles("trainer"), publishAssessment);
+
+// Phase 4C trainer content CRUD
+// PATCH /api/trainer/courses/:courseId
+// DELETE /api/trainer/courses/:courseId
+// PATCH /api/trainer/my-courses/:courseId
+// DELETE /api/trainer/my-courses/:courseId
+// Role: trainer with approved status and course ownership
+// Draft/rejected courses allow full permitted editing and deletion.
+// Submitted/approved courses reject editing and deletion.
+// Published courses allow title, description and learningObjectives text corrections.
+// Ownership, requirement, trainer, status and rejectionReason fields cannot be changed.
+// Deletion is blocked when enrollment, progress, attempts or certificates exist.
+// Archived courses return 409 Conflict.
+// 400 invalid ObjectId/body; 404 missing/not owned; 409 archived/workflow/dependency conflict
+
+// Module CRUD: /api/trainer/modules/:moduleId and /api/trainer/my-courses/modules/:moduleId
+// PATCH, DELETE, PATCH /reorder (body { order }), and PATCH /unpublish
+// Role: approved trainer; ownership is verified through the parent course
+// Draft/rejected modules allow editing, delete, reorder and unpublish.
+// Submitted/approved courses reject mutation.
+// Published modules allow title, description and learningObjectives text editing.
+// Published delete/reorder/unpublish return 409 if progress or attempts exist.
+// Archived courses return 409 Conflict.
+
+// Topic CRUD: /api/trainer/topics/:topicId and /api/trainer/my-courses/topics/:topicId
+// PATCH, DELETE, PATCH /reorder (body { order }), and PATCH /unpublish
+// Role: approved trainer; ownership is verified through module and course
+// Published topic text edits only; delete/reorder/unpublish are blocked by progress or attempts.
+// Draft/rejected courses allow permitted full topic editing.
+// Archived courses return 409 Conflict.
+
+// Resource metadata/delete: /api/trainer/resources/:resourceId and
+// /api/trainer/my-courses/resources/:resourceId
+// PATCH permits title and description metadata only.
+// DELETE hard-deletes only for an unpublished/draft topic or with no completed-topic progress.
+// DELETE uses the stored publicId and never constructs or overwrites Cloudinary assets.
+// Failed cleanup creates/uses a retryable Cloudinary cleanup task; DELETE may return 202.
+// Existing PATCH /archive remains allowed and hard-delete never silently archives.
+// Archived courses return 409 for metadata/delete mutations.
+
+// Assessment CRUD: /api/trainer/assessments/:assessmentId and
+// /api/trainer/my-courses/assessments/:assessmentId
+// PATCH, DELETE, PATCH /unpublish, PATCH /archive
+// Role: approved trainer; ownership verified through the course
+// Submitted/approved courses reject mutation.
+// Published assessment text fields may be corrected, but questions/scoring cannot change after attempts.
+// Delete/unpublish/archive return 409 when attempts exist.
+// Published required-content changes recalculate server-side completion without revoking certificates.
+// Archived courses return 409 Conflict.
 
 // Get dashboard summary for the logged-in trainer
 router.get("/dashboard", protectRoute, authorizeRoles("trainer"), getTrainerDashboard);

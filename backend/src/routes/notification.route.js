@@ -1,12 +1,15 @@
 const express = require("express");
+const { param } = require("express-validator");
 
 const { protectRoute } = require("../middleware/auth.middleware.js");
+const validate = require("../middleware/validate.middleware.js");
 
 const {
     getMyNotifications,
     markNotificationAsRead,
     markAllNotificationsAsRead,
     getUnreadNotificationCount,
+    deleteNotification,
 } = require("../controllers/notification.controller.js");
 
 const router = express.Router();
@@ -19,5 +22,13 @@ router.get("/unread-count", protectRoute, getUnreadNotificationCount);
 router.patch("/read-all", protectRoute, markAllNotificationsAsRead);
 // Mark one notification as read
 router.patch("/:notificationId/read", protectRoute, markNotificationAsRead);
+// Delete one notification owned by the authenticated user
+router.delete(
+    "/:notificationId",
+    protectRoute,
+    param("notificationId").isMongoId().withMessage("Invalid notification ID"),
+    validate,
+    deleteNotification
+);
 
 module.exports = router;

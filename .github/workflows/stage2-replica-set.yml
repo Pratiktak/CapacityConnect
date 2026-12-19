@@ -1,0 +1,79 @@
+name: Stage 2 MongoDB replica-set tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  credential-operation-transactions:
+    name: Credential operation transaction tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Verify runner CPU supports MongoDB
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(dpkg --print-architecture)" != "amd64" ]]; then
+            echo "::error::This job requires an amd64 runner."
+            exit 1
+          fi
+          if ! grep -m1 '^flags' /proc/cpuinfo | grep -qw avx; then
+            echo "::error::MongoDB 8.0 requires AVX; this runner does not expose AVX."
+            exit 1
+          fi
+
+      - name: Install MongoDB Server 8.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y curl gnupg
+          sudo install -d -m 0755 /usr/share/keyrings
+          curl -fsSL https://pgp.mongodb.com/server-8.0.asc \
+            | sudo gpg --dearmor --batch --yes \
+              --output /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo "deb [ arch=amd64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" \
+            | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y mongodb-org-server
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Verify MongoDB and Mongoose versions
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mongo_version="$(mongod --version)"
+          printf '%s\n' "$mongo_version" | sed -n '1,4p'
+          if ! printf '%s\n' "$mongo_version" | grep -Eq '^db version v8\.0\.'; then
+            echo "::error::Expected MongoDB Server 8.0, compatible with the project's Mongoose 9."
+            exit 1
+          fi
+          node -e 'const version = require("mongoose/package.json").version; console.log(`Mongoose ${version}`); if (!version.startsWith("9.")) process.exit(1);'
+
+      - name: Run credential operation replica-set tests
+        working-directory: backend
+        run: node --test test/credentialOperationTransactions.test.js
+
+      - name: Run complete backend test suite
+        working-directory: backend
+        run: npm test

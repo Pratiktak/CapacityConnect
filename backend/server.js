@@ -1,6 +1,11 @@
 require('dotenv').config();
 const app = require("./src/app.js");
 const connectDB = require("./src/config/db.js");
+const {
+    startCloudinaryCleanupWorker,
+    stopCloudinaryCleanupWorker,
+} = require("./src/services/cloudinaryCleanup.service.js");
+const mongoose = require("mongoose");
 
 const PORT = process.env.PORT || 5001;
 const requiredEnvVars = [
@@ -30,10 +35,29 @@ if (missingEnvVars.length > 0) {
 
 const startServer = async () => {
     await connectDB();
+    startCloudinaryCleanupWorker();
 
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
         console.log("server is running on PORT: http://localhost:" + PORT);
     });
+
+    let shuttingDown = false;
+    const shutdown = async (signal) => {
+        if (shuttingDown) {
+            return;
+        }
+        shuttingDown = true;
+        console.log(`Shutdown requested: ${signal}`);
+        await stopCloudinaryCleanupWorker();
+        await new Promise((resolve) => {
+            server.close(() => resolve());
+        });
+        await mongoose.disconnect();
+        process.exit(0);
+    };
+
+    process.once("SIGTERM", () => shutdown("SIGTERM"));
+    process.once("SIGINT", () => shutdown("SIGINT"));
 };
 
 startServer().catch((error) => {

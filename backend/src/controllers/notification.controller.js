@@ -132,9 +132,46 @@ const getUnreadNotificationCount = async (req, res) => {
     }
 };
 
+// Delete a notification owned by the logged-in user.
+const deleteNotification = async (req, res) => {
+    try {
+        const { notificationId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(notificationId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid notification ID",
+            });
+        }
+
+        const notification = await Notification.findOneAndDelete({
+            _id: notificationId,
+            recipient: req.user._id,
+        });
+        if (!notification) {
+            return res.status(404).json({
+                success: false,
+                message: "Notification not found",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Notification deleted successfully",
+            data: { _id: notification._id },
+        });
+    } catch (error) {
+        console.error("Delete notification error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to delete notification",
+        });
+    }
+};
+
 module.exports = {
     getMyNotifications,
     markNotificationAsRead,
     markAllNotificationsAsRead,
     getUnreadNotificationCount,
+    deleteNotification,
 };

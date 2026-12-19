@@ -49,6 +49,24 @@ const traineeProfileSchema = new mongoose.Schema(
                     type: String,
                     enum: ["beginner", "intermediate", "advanced", "expert"],
                 },
+                skill: {
+                    type: mongoose.Schema.Types.ObjectId,
+                    ref: "Skill",
+                    default: null,
+                },
+                competency: {
+                    type: mongoose.Schema.Types.ObjectId,
+                    ref: "Competency",
+                    default: null,
+                },
+            },
+        ],
+
+        learningGoals: [
+            {
+                type: String,
+                trim: true,
+                maxlength: 500,
             },
         ],
         

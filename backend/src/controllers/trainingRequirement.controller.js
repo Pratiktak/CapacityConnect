@@ -1,4 +1,38 @@
+const mongoose = require("mongoose");
 const TrainingRequirement = require("../models/traningRequirement.model.js")
+const Skill = require("../models/skill.model.js");
+const Competency = require("../models/competency.model.js");
+const Course = require("../models/course.model.js");
+const Enrollment = require("../models/enrollment.model.js");
+const ApiError = require("../utils/ApiError.js");
+const { mergeScoringWeights } = require("../utils/scoringWeights.js");
+
+const validateRequiredSkillReferences = async (requiredSkills = []) => {
+    for (const skillRequirement of requiredSkills) {
+        if (skillRequirement.skill) {
+            const skill = await Skill.findOne({
+                _id: skillRequirement.skill,
+                status: "active",
+            }).select("_id");
+            if (!skill) {
+                const error = new Error("Invalid or inactive skill reference");
+                error.statusCode = 400;
+                throw error;
+            }
+        }
+        if (skillRequirement.competency) {
+            const competency = await Competency.findOne({
+                _id: skillRequirement.competency,
+                status: "active",
+            }).select("_id");
+            if (!competency) {
+                const error = new Error("Invalid or inactive competency reference");
+                error.statusCode = 400;
+                throw error;
+            }
+        }
+    }
+};
 
 // Create training requirement
 const createTrainingRequirement = async (req, res) => {
@@ -10,10 +44,17 @@ const createTrainingRequirement = async (req, res) => {
             requiredSkills,
             requiredQualifications,
             minimumIndustryExperience,
+            minimumIndustryExperienceMandatory,
             minimumTeachingExperience,
+            minimumTeachingExperienceMandatory,
+            minimumCompetencyLevel,
             requiredCertifications,
+            mandatoryCertifications,
+            mandatoryQualifications,
             scoringWeights,
         } = req.body;
+
+        await validateRequiredSkillReferences(requiredSkills);
 
         const trainingRequirement = await TrainingRequirement.create({
             title,
@@ -21,10 +62,15 @@ const createTrainingRequirement = async (req, res) => {
             department,
             requiredSkills,
             requiredQualifications,
+            minimumCompetencyLevel,
             minimumIndustryExperience,
+            minimumIndustryExperienceMandatory,
             minimumTeachingExperience,
+            minimumTeachingExperienceMandatory,
             requiredCertifications,
-            scoringWeights,
+            mandatoryCertifications,
+            mandatoryQualifications,
+            scoringWeights: mergeScoringWeights(undefined, scoringWeights),
             createdBy: req.user._id,
         });
 
@@ -35,6 +81,12 @@ const createTrainingRequirement = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message,
+            });
+        }
         return res.status(500).json({
             success: false,
             message: "Failed to create training requirement",
@@ -130,9 +182,14 @@ const updateTrainingRequirement = async (req, res) => {
             "department",
             "requiredSkills",
             "requiredQualifications",
+            "minimumCompetencyLevel",
             "minimumIndustryExperience",
+            "minimumIndustryExperienceMandatory",
             "minimumTeachingExperience",
+            "minimumTeachingExperienceMandatory",
             "requiredCertifications",
+            "mandatoryCertifications",
+            "mandatoryQualifications",
             "scoringWeights",
             "status",
         ];
@@ -144,6 +201,12 @@ const updateTrainingRequirement = async (req, res) => {
             return res.status(400).json({
                 success: false,
                 message: "Please provide at least one field to update",
+            });
+        }
+        if (req.body.status === "closed") {
+            return res.status(400).json({
+                success: false,
+                message: "Use the close endpoint to close a training requirement",
             });
         }
 
@@ -163,30 +226,31 @@ const updateTrainingRequirement = async (req, res) => {
         // Validate final scoring weights if Admin is updating them
         let updatedScoringWeights = null;
 
-        if (req.body.scoringWeights) {
-            updatedScoringWeights = {
-                ...trainingRequirement.scoringWeights,
-                ...req.body.scoringWeights,
-            };
-
-            const totalWeight = Object.values(updatedScoringWeights).reduce(
-                (sum, weight) => sum + weight,
-                0
+        if (Object.prototype.hasOwnProperty.call(req.body, "scoringWeights")) {
+            updatedScoringWeights = mergeScoringWeights(
+                trainingRequirement.scoringWeights?.toObject
+                    ? trainingRequirement.scoringWeights.toObject()
+                    : trainingRequirement.scoringWeights,
+                req.body.scoringWeights
             );
+        }
 
-            if (totalWeight !== 100) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Scoring weights must total exactly 100",
-                    totalWeight,
-                });
-            }
+        if (Array.isArray(req.body.requiredSkills)) {
+            await validateRequiredSkillReferences(req.body.requiredSkills);
         }
 
         // Update only the fields provided by Admin
         fieldsToUpdate.forEach((field) => {
             if (field === "scoringWeights") {
                 trainingRequirement.scoringWeights = updatedScoringWeights;
+            } else if (field === "minimumCompetencyLevel") {
+                const currentLevel = trainingRequirement.minimumCompetencyLevel?.toObject
+                    ? trainingRequirement.minimumCompetencyLevel.toObject()
+                    : trainingRequirement.minimumCompetencyLevel || {};
+                trainingRequirement.minimumCompetencyLevel = {
+                    ...currentLevel,
+                    ...req.body.minimumCompetencyLevel,
+                };
             } else {
                 trainingRequirement[field] = req.body[field];
             }
@@ -203,6 +267,13 @@ const updateTrainingRequirement = async (req, res) => {
 
     } catch (error) {
         console.error("Update Training Requirement Error:", error);
+
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message,
+            });
+        }
 
         if (error.name === "CastError") {
             return res.status(400).json({
@@ -225,9 +296,53 @@ const updateTrainingRequirement = async (req, res) => {
     }
 };
 
+const closeTrainingRequirement = async (req, res) => {
+    const { requirementId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(requirementId)) {
+        throw new ApiError(400, "Invalid training requirement ID");
+    }
+
+    const requirement = await TrainingRequirement.findById(requirementId);
+    if (!requirement) {
+        throw new ApiError(404, "Training requirement not found");
+    }
+    if (requirement.status === "closed") {
+        throw new ApiError(409, "Training requirement is already closed");
+    }
+
+    const publishedCourses = await Course.find({
+        trainingRequirement: requirement._id,
+        status: "published",
+    }).select("_id").lean();
+
+    if (publishedCourses.length > 0) {
+        const activeEnrollment = await Enrollment.exists({
+            course: { $in: publishedCourses.map((course) => course._id) },
+            status: { $in: ["pending", "enrolled"] },
+        });
+
+        if (activeEnrollment) {
+            throw new ApiError(
+                409,
+                "Cannot close a requirement while a published course has pending or enrolled trainees"
+            );
+        }
+    }
+
+    requirement.status = "closed";
+    await requirement.save();
+
+    return res.status(200).json({
+        success: true,
+        message: "Training requirement closed successfully",
+        data: requirement,
+    });
+};
+
 module.exports = {
     createTrainingRequirement,
     getAllTrainingRequirements,
     getTrainingRequirementById,
-    updateTrainingRequirement
+    updateTrainingRequirement,
+    closeTrainingRequirement,
 };

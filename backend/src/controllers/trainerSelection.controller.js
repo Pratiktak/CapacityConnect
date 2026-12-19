@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const TrainerMatch = require("../models/trainerMatch.model.js");
 const TrainingRequirement = require("../models/traningRequirement.model.js");
 const User = require("../models/user.model.js");
+const { notifyBestEffort } = require("../services/notification.service.js");
 
 // shortlist/reject controller
 const updateTrainerMatchStatus = async (req, res) => {
@@ -171,6 +172,15 @@ const selectTrainer = async (req, res) => {
             await trainerMatch.save({ session });
 
             selectedMatch = trainerMatch;
+        });
+
+        // Notify only after the assignment transaction has committed.
+        await notifyBestEffort([trainerId], {
+            title: "Trainer selected",
+            message: "You have been selected for a training requirement.",
+            type: "course_assignment",
+            relatedId: requirementId,
+            event: "trainer-selected",
         });
 
         return res.status(200).json({

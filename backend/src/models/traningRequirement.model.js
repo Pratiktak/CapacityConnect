@@ -1,4 +1,20 @@
 const mongoose = require("mongoose");
+const { DEFAULT_SCORING_WEIGHTS } = require("../utils/scoringWeights.js");
+
+const competencyLevelSchema = new mongoose.Schema(
+    {
+        level: {
+            type: String,
+            enum: ["beginner", "intermediate", "advanced", "expert"],
+            default: "beginner",
+        },
+        isMandatory: {
+            type: Boolean,
+            default: false,
+        },
+    },
+    { _id: false }
+);
 
 const trainingRequirementSchema = new mongoose.Schema(
     {
@@ -33,15 +49,34 @@ const trainingRequirementSchema = new mongoose.Schema(
                     type: Boolean,
                     default: false,
                 },
+                skill: {
+                    type: mongoose.Schema.Types.ObjectId,
+                    ref: "Skill",
+                    default: null,
+                },
+                competency: {
+                    type: mongoose.Schema.Types.ObjectId,
+                    ref: "Competency",
+                    default: null,
+                },
             },
         ],
 
         requiredQualifications: [String],
 
+        minimumCompetencyLevel: {
+            type: competencyLevelSchema,
+            default: () => ({}),
+        },
+
         minimumIndustryExperience: {
             type: Number,
             default: 0,
             min: 0,
+        },
+        minimumIndustryExperienceMandatory: {
+            type: Boolean,
+            default: false,
         },
 
         minimumTeachingExperience: {
@@ -49,16 +84,28 @@ const trainingRequirementSchema = new mongoose.Schema(
             default: 0,
             min: 0,
         },
+        minimumTeachingExperienceMandatory: {
+            type: Boolean,
+            default: false,
+        },
 
         requiredCertifications: [String],
+        mandatoryCertifications: {
+            type: [String],
+            default: [],
+        },
+        mandatoryQualifications: {
+            type: [String],
+            default: [],
+        },
 
         scoringWeights: {
-            competencyMatch: { type: Number, default: 30 },
-            requiredSkills: { type: Number, default: 25 },
-            qualification: { type: Number, default: 15 },
-            industryExperience: { type: Number, default: 15 },
-            teachingExperience: { type: Number, default: 10 },
-            certification: { type: Number, default: 5 },
+            competencyMatch: { type: Number, default: DEFAULT_SCORING_WEIGHTS.competencyMatch },
+            requiredSkills: { type: Number, default: DEFAULT_SCORING_WEIGHTS.requiredSkills },
+            qualification: { type: Number, default: DEFAULT_SCORING_WEIGHTS.qualification },
+            industryExperience: { type: Number, default: DEFAULT_SCORING_WEIGHTS.industryExperience },
+            teachingExperience: { type: Number, default: DEFAULT_SCORING_WEIGHTS.teachingExperience },
+            certification: { type: Number, default: DEFAULT_SCORING_WEIGHTS.certification },
         },
 
         status: {

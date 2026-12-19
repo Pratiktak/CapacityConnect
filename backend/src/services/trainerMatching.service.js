@@ -1,6 +1,11 @@
 const TrainerProfile = require("../models/trainerProfile.model.js");
 const TrainingRequirement = require("../models/traningRequirement.model.js");
 const TrainerMatch = require("../models/trainerMatch.model.js");
+const ApiError = require("../utils/ApiError.js");
+const {
+    DEFAULT_SCORING_WEIGHTS,
+    mergeScoringWeights,
+} = require("../utils/scoringWeights.js");
 
 // Proficiency levels and their numerical values
 const proficiencyLevels = {
@@ -23,20 +28,85 @@ const hasRequiredProficiency = (trainerLevel, requiredLevel) => {
     return trainerValue >= requiredValue;
 };
 
+const isExpired = (expiryDate, currentDate) => {
+    if (!expiryDate) {
+        return false;
+    }
+
+    const expiry = new Date(expiryDate);
+    return !Number.isFinite(expiry.getTime()) || expiry < currentDate;
+};
+
+const sameReference = (left, right) =>
+    Boolean(left && right && left.toString() === right.toString());
+
+const getEvidence = (documentId, trainerDocuments, currentDate, ownExpiryDate) => {
+    if (isExpired(ownExpiryDate, currentDate)) {
+        return { percentage: 0, reason: "Evidence has expired" };
+    }
+    if (!documentId) {
+        return { percentage: 50, reason: "Self-declared evidence" };
+    }
+
+    const document = trainerDocuments.find((item) =>
+        sameReference(item._id, documentId)
+    );
+    if (!document) {
+        return { percentage: 0, reason: "Linked document not found" };
+    }
+    if (document.verificationStatus === "rejected") {
+        return { percentage: 0, reason: "Evidence was rejected" };
+    }
+    if (isExpired(document.expiryDate, currentDate)) {
+        return { percentage: 0, reason: "Evidence has expired" };
+    }
+    if (document.verificationStatus === "verified") {
+        return { percentage: 100, reason: "Evidence verified by admin" };
+    }
+
+    return { percentage: 50, reason: "Evidence is unverified" };
+};
+
+const findTrainerSkill = (requiredSkill, trainerSkills) =>
+    trainerSkills.find((skill) =>
+        sameReference(requiredSkill.skill, skill.skill)
+    ) || trainerSkills.find((skill) =>
+        sameReference(requiredSkill.competency, skill.competency)
+    ) || trainerSkills.find((skill) =>
+        typeof skill.name === "string" &&
+        typeof requiredSkill.name === "string" &&
+        skill.name.trim().toLowerCase() === requiredSkill.name.trim().toLowerCase()
+    );
+
+const getRequiredLevel = (skillLevel, minimumCompetencyLevel) => {
+    const skillValue = proficiencyLevels[skillLevel] || proficiencyLevels.intermediate;
+    const competencyValue = proficiencyLevels[minimumCompetencyLevel] || 1;
+    const requiredValue = Math.max(skillValue, competencyValue);
+    return Object.keys(proficiencyLevels).find(
+        (level) => proficiencyLevels[level] === requiredValue
+    );
+};
+
 // Calculate trainer skill matching
-const calculateSkillMatch = (requiredSkills, trainerSkills) => {
+const calculateSkillMatch = (
+    requiredSkills,
+    trainerSkills,
+    trainerDocuments = [],
+    minimumCompetencyLevel = "beginner",
+    currentDate = new Date()
+) => {
     const matchedSkills = [];
     const missingSkills = [];
     const proficiencyGaps = [];
     const mandatoryFailures = [];
+    const mandatoryChecks = [];
+    const competencyLevelScores = [];
+    const competencyLevelResults = [];
+    let evidenceTotal = 0;
 
     for (const requiredSkill of requiredSkills) {
-        const trainerSkill = trainerSkills.find((skill) =>
-            skill.name.trim().toLowerCase() ===
-            requiredSkill.name.trim().toLowerCase()
-        );
+        const trainerSkill = findTrainerSkill(requiredSkill, trainerSkills);
 
-        // Check whether the trainer has this skill at all
         if (!trainerSkill) {
             missingSkills.push({
                 name: requiredSkill.name,
@@ -46,32 +116,68 @@ const calculateSkillMatch = (requiredSkills, trainerSkills) => {
 
             if (requiredSkill.isMandatory) {
                 mandatoryFailures.push(requiredSkill.name);
+                mandatoryChecks.push({
+                    condition: `Required skill: ${requiredSkill.name}`,
+                    passed: false,
+                    reason: "skill not found in trainer profile",
+                });
             }
+            competencyLevelResults.push({
+                name: requiredSkill.name,
+                trainerProficiency: null,
+                meetsMinimumCompetencyLevel: false,
+            });
 
             continue;
         }
 
-        // Check whether the trainer has the required proficiency
-        const proficiencyMet = hasRequiredProficiency(
-            trainerSkill.proficiency,
-            requiredSkill.minimumProficiency
+        const requiredLevel = getRequiredLevel(requiredSkill.minimumProficiency, "beginner");
+        const competencyRequiredLevel = getRequiredLevel(
+            requiredSkill.minimumProficiency,
+            minimumCompetencyLevel
         );
+        const trainerLevelValue = proficiencyLevels[trainerSkill.proficiency] || 0;
+        const requiredLevelValue = proficiencyLevels[requiredLevel];
+        const competencyRequiredValue = proficiencyLevels[competencyRequiredLevel];
+        const proficiencyMet = trainerLevelValue >= requiredLevelValue;
+        const competencyPercentage = trainerLevelValue
+            ? Math.min((trainerLevelValue / competencyRequiredValue) * 100, 100)
+            : 0;
+        const meetsMinimumCompetencyLevel = hasRequiredProficiency(
+            trainerSkill.proficiency,
+            minimumCompetencyLevel
+        );
+        const evidence = getEvidence(
+            trainerSkill.document,
+            trainerDocuments,
+            currentDate
+        );
+        evidenceTotal += evidence.percentage;
+        competencyLevelScores.push(competencyPercentage);
+        competencyLevelResults.push({
+            name: requiredSkill.name,
+            trainerProficiency: trainerSkill.proficiency,
+            requiredMinimumLevel: competencyRequiredLevel,
+            meetsMinimumCompetencyLevel,
+        });
 
-        // Skill exists, so count it as a matched skill
         matchedSkills.push({
             name: requiredSkill.name,
             trainerProficiency: trainerSkill.proficiency,
-            requiredProficiency: requiredSkill.minimumProficiency,
+            requiredProficiency: requiredLevel,
+            competencyRequiredLevel,
             isMandatory: requiredSkill.isMandatory,
             proficiencyMet,
+            competencyMatchPercentage: Number(competencyPercentage.toFixed(2)),
+            evidencePercentage: evidence.percentage,
+            evidenceReason: evidence.reason,
         });
 
-        // Skill exists, but proficiency is insufficient
         if (!proficiencyMet) {
             proficiencyGaps.push({
                 name: requiredSkill.name,
                 trainerProficiency: trainerSkill.proficiency,
-                requiredProficiency: requiredSkill.minimumProficiency,
+                requiredProficiency: requiredLevel,
                 isMandatory: requiredSkill.isMandatory,
             });
 
@@ -79,27 +185,42 @@ const calculateSkillMatch = (requiredSkills, trainerSkills) => {
                 mandatoryFailures.push(requiredSkill.name);
             }
         }
+        if (requiredSkill.isMandatory && evidence.percentage === 0) {
+            mandatoryFailures.push(
+                `${requiredSkill.name}: ${evidence.reason.toLowerCase()}`
+            );
+        }
+        if (requiredSkill.isMandatory) {
+            mandatoryChecks.push({
+                condition: `Required skill: ${requiredSkill.name}`,
+                passed: proficiencyMet && evidence.percentage > 0,
+                reason: !proficiencyMet
+                    ? `proficiency is below ${requiredLevel}`
+                    : evidence.reason,
+            });
+        }
     }
 
     const totalSkills = requiredSkills.length;
-
-    // Measures whether the trainer possesses the required skills
     const requiredSkillsMatchPercentage =
         totalSkills === 0
             ? 100
-            : (matchedSkills.length / totalSkills) * 100;
-
-    // Measures whether the trainer meets the required proficiency
+            : evidenceTotal / totalSkills;
     const competencyMatchPercentage =
         totalSkills === 0
             ? 100
-            : ((matchedSkills.length - proficiencyGaps.length) / totalSkills) * 100;
+            : competencyLevelScores.reduce((sum, score) => sum + score, 0) / totalSkills;
 
     return {
         matchedSkills,
         missingSkills,
         proficiencyGaps,
         mandatoryFailures,
+        mandatoryChecks,
+        competencyLevelScores: competencyLevelScores.map((score) =>
+            Number(score.toFixed(2))
+        ),
+        competencyLevelResults,
         requiredSkillsMatchPercentage: Number(
             requiredSkillsMatchPercentage.toFixed(2)
         ),
@@ -110,39 +231,72 @@ const calculateSkillMatch = (requiredSkills, trainerSkills) => {
 };
 
 // Calculate trainer qualification matching
-const calculateQualificationMatch = (requiredQualifications, trainerQualifications) => {
+const calculateQualificationMatch = (
+    requiredQualifications,
+    trainerQualifications,
+    trainerDocuments = [],
+    currentDate = new Date()
+) => {
     const matchedQualifications = [];
     const missingQualifications = [];
+    const evidenceResults = [];
 
     for (const requiredQualification of requiredQualifications) {
-        // Find matching qualification (case-insensitive)
-        const trainerQualification = trainerQualifications.find((qualification) =>
+        const matchingQualifications = trainerQualifications.filter((qualification) =>
+            typeof qualification.degree === "string" &&
             qualification.degree.trim().toLowerCase() ===
             requiredQualification.trim().toLowerCase()
         );
+        const scoredQualifications = matchingQualifications.map((qualification) => ({
+            qualification,
+            evidence: getEvidence(
+                qualification.document,
+                trainerDocuments,
+                currentDate
+            ),
+        }));
+        scoredQualifications.sort(
+            (left, right) => right.evidence.percentage - left.evidence.percentage
+        );
+        const bestMatch = scoredQualifications[0];
 
-        if (trainerQualification) {
+        if (bestMatch && bestMatch.evidence.percentage > 0) {
             matchedQualifications.push({
                 required: requiredQualification,
-                degree: trainerQualification.degree,
-                institution: trainerQualification.institution,
+                degree: bestMatch.qualification.degree,
+                institution: bestMatch.qualification.institution,
+                evidencePercentage: bestMatch.evidence.percentage,
+                evidenceReason: bestMatch.evidence.reason,
+            });
+            evidenceResults.push({
+                required: requiredQualification,
+                evidencePercentage: bestMatch.evidence.percentage,
+                evidenceReason: bestMatch.evidence.reason,
             });
         } else {
             missingQualifications.push(requiredQualification);
+            evidenceResults.push({
+                required: requiredQualification,
+                evidencePercentage: 0,
+                evidenceReason: bestMatch
+                    ? bestMatch.evidence.reason
+                    : "Qualification not found",
+            });
         }
     }
 
     const totalQualifications = requiredQualifications.length;
-
-    // No qualification requirement means no penalty
-    const matchPercentage =
-        totalQualifications === 0
-            ? 100
-            : (matchedQualifications.length / totalQualifications) * 100;
+    const matchPercentage = totalQualifications === 0
+        ? 100
+        : evidenceResults.reduce(
+            (sum, result) => sum + result.evidencePercentage,
+            0
+        ) / totalQualifications;
 
     return {
         matchedQualifications,
         missingQualifications,
+        evidenceResults,
         matchPercentage: Number(matchPercentage.toFixed(2)),
     };
 };
@@ -174,77 +328,89 @@ const calculateExperienceMatch = (requiredExperience, trainerExperience) => {
 };
 
 // Calculate trainer certification matching
-const calculateCertificationMatch = (requiredCertifications, trainerCertificates) => {
+const calculateCertificationMatch = (
+    requiredCertifications,
+    trainerCertificates,
+    trainerDocuments = [],
+    currentDate = new Date()
+) => {
     const matchedCertifications = [];
     const missingCertifications = [];
-
-    const currentDate = new Date();
+    const evidenceResults = [];
 
     for (const requiredCertification of requiredCertifications) {
-        // Find certificates with matching titles
         const matchingCertificates = trainerCertificates.filter((certificate) =>
-            certificate.title.trim().toLowerCase() === requiredCertification.trim().toLowerCase()
+            typeof certificate.title === "string" &&
+            certificate.title.trim().toLowerCase() ===
+            requiredCertification.trim().toLowerCase()
         );
-
-        // Find a verified and non-expired certificate
-        const validCertificate = matchingCertificates.find((certificate) => {
-            const isVerified = certificate.isVerified === true;
-
-            const isNotExpired =
-                !certificate.expiryDate ||
-                new Date(certificate.expiryDate) >= currentDate;
-
-            return isVerified && isNotExpired;
-        }
+        const scoredCertificates = matchingCertificates.map((certificate) => ({
+            certificate,
+            evidence: getEvidence(
+                certificate.document,
+                trainerDocuments,
+                currentDate,
+                certificate.expiryDate
+            ),
+        }));
+        scoredCertificates.sort(
+            (left, right) => right.evidence.percentage - left.evidence.percentage
         );
+        const bestMatch = scoredCertificates[0];
 
-        if (validCertificate) {
+        if (bestMatch && bestMatch.evidence.percentage > 0) {
             matchedCertifications.push({
                 title: requiredCertification,
-                issuingOrganization:
-                    validCertificate.issuingOrganization,
-                isVerified: true,
-                expiryDate: validCertificate.expiryDate || null,
+                issuingOrganization: bestMatch.certificate.issuingOrganization,
+                isVerified: bestMatch.evidence.percentage === 100,
+                evidencePercentage: bestMatch.evidence.percentage,
+                evidenceReason: bestMatch.evidence.reason,
+                expiryDate: bestMatch.certificate.expiryDate || null,
             });
-
+            evidenceResults.push({
+                title: requiredCertification,
+                evidencePercentage: bestMatch.evidence.percentage,
+                evidenceReason: bestMatch.evidence.reason,
+            });
         } else {
-            let reason = "Certificate not found";
-
-            if (matchingCertificates.length > 0) {
-                const verifiedCertificate = matchingCertificates.find(
-                    (certificate) => certificate.isVerified === true
-                );
-
-                if (!verifiedCertificate) {
-                    reason = "Certificate is not verified";
-                } else {
-                    reason = "Certificate has expired";
-                }
-            }
-
             missingCertifications.push({
                 title: requiredCertification,
-                reason,
+                reason: bestMatch
+                    ? bestMatch.evidence.reason
+                    : "Certificate not found",
+            });
+            evidenceResults.push({
+                title: requiredCertification,
+                evidencePercentage: 0,
+                evidenceReason: bestMatch
+                    ? bestMatch.evidence.reason
+                    : "Certificate not found",
             });
         }
     }
 
     const totalCertifications = requiredCertifications.length;
-
-    const matchPercentage =
-        totalCertifications === 0
-            ? 100
-            : (matchedCertifications.length / totalCertifications) * 100;
+    const matchPercentage = totalCertifications === 0
+        ? 100
+        : evidenceResults.reduce(
+            (sum, result) => sum + result.evidencePercentage,
+            0
+        ) / totalCertifications;
 
     return {
         matchedCertifications,
         missingCertifications,
+        evidenceResults,
         matchPercentage: Number(matchPercentage.toFixed(2)),
     };
 };
 
 // Calculate weighted score based on scoring weights and match results
 const calculateWeightedScore = (scoringWeights, matchResults) => {
+    const weights = mergeScoringWeights(
+        DEFAULT_SCORING_WEIGHTS,
+        scoringWeights || {}
+    );
     const categories = [
         {
             key: "competencyMatch",
@@ -276,9 +442,8 @@ const calculateWeightedScore = (scoringWeights, matchResults) => {
     let totalScore = 0;
 
     for (const category of categories) {
-        const weight = scoringWeights[category.key] || 0;
+        const weight = weights[category.key];
 
-        // Convert the match percentage into weighted points
         const earnedScore = (category.percentage / 100) * weight;
 
         scoreBreakdown[category.key] = {
@@ -296,38 +461,75 @@ const calculateWeightedScore = (scoringWeights, matchResults) => {
     };
 };
 
-const calculateTrainerMatch = (requirement, trainerProfile) => {
-    // 1. Calculate skill and competency matching
+const mergeUniqueNames = (...nameLists) => {
+    const unique = new Map();
+    for (const name of nameLists.flat()) {
+        if (typeof name === "string" && name.trim()) {
+            const trimmed = name.trim();
+            unique.set(trimmed.toLowerCase(), trimmed);
+        }
+    }
+    return [...unique.values()];
+};
+
+const getMatchCategory = (score, isEligible) => {
+    if (!isEligible) {
+        return score >= 50 ? "Partial Match" : "No Match";
+    }
+    if (score >= 75) {
+        return "Strong Match";
+    }
+    return score >= 50 ? "Partial Match" : "No Match";
+};
+
+const calculateTrainerMatch = (
+    requirement,
+    trainerProfile,
+    currentDate = new Date()
+) => {
+    const competencyLevel = requirement.minimumCompetencyLevel?.level || "beginner";
     const skillResults = calculateSkillMatch(
         requirement.requiredSkills || [],
-        trainerProfile.skills || []
+        trainerProfile.skills || [],
+        trainerProfile.documents || [],
+        competencyLevel,
+        currentDate
     );
 
-    // 2. Calculate qualification matching
-    const qualificationResults = calculateQualificationMatch(
+    const mandatoryQualifications = requirement.mandatoryQualifications || [];
+    const requiredQualifications = mergeUniqueNames(
         requirement.requiredQualifications || [],
-        trainerProfile.qualifications || []
+        mandatoryQualifications
+    );
+    const qualificationResults = calculateQualificationMatch(
+        requiredQualifications,
+        trainerProfile.qualifications || [],
+        trainerProfile.documents || [],
+        currentDate
     );
 
-    // 3. Calculate industry experience matching
     const industryExperienceResults = calculateExperienceMatch(
         requirement.minimumIndustryExperience || 0,
         trainerProfile.industryExperience || 0
     );
 
-    // 4. Calculate teaching experience matching
     const teachingExperienceResults = calculateExperienceMatch(
         requirement.minimumTeachingExperience || 0,
         trainerProfile.teachingExperience || 0
     );
 
-    // 5. Calculate certification matching
-    const certificationResults = calculateCertificationMatch(
+    const mandatoryCertifications = requirement.mandatoryCertifications || [];
+    const requiredCertifications = mergeUniqueNames(
         requirement.requiredCertifications || [],
-        trainerProfile.certificates || []
+        mandatoryCertifications
+    );
+    const certificationResults = calculateCertificationMatch(
+        requiredCertifications,
+        trainerProfile.certificates || [],
+        trainerProfile.documents || [],
+        currentDate
     );
 
-    // 6. Prepare all matching percentages
     const matchResults = {
         competencyMatchPercentage:
             skillResults.competencyMatchPercentage,
@@ -348,19 +550,89 @@ const calculateTrainerMatch = (requirement, trainerProfile) => {
             certificationResults.matchPercentage,
     };
 
-    // 7. Calculate final weighted score
     const scoringResults = calculateWeightedScore(
         requirement.scoringWeights,
         matchResults
     );
 
-    // 8. Check mandatory skill failures
-    const isEligible = skillResults.mandatoryFailures.length === 0;
+    const mandatoryConditions = {
+        passed: [],
+        failed: [],
+    };
+    const recordMandatoryCondition = (condition, passed, reason = "") => {
+        const description = passed || !reason
+            ? condition
+            : `${condition}: ${reason}`;
+        (passed ? mandatoryConditions.passed : mandatoryConditions.failed)
+            .push(description);
+    };
+
+    for (const check of skillResults.mandatoryChecks) {
+        recordMandatoryCondition(check.condition, check.passed, check.reason);
+    }
+
+    const minimumCompetency = requirement.minimumCompetencyLevel || {};
+    if (minimumCompetency.isMandatory) {
+        const competencyLevelPassed = skillResults.competencyLevelResults.length > 0 &&
+            skillResults.competencyLevelResults.every(
+                (result) => result.meetsMinimumCompetencyLevel
+            );
+        recordMandatoryCondition(
+            `Minimum competency level: ${minimumCompetency.level || "beginner"}`,
+            competencyLevelPassed,
+            competencyLevelPassed
+                ? ""
+                : "one or more required competencies are below the minimum level"
+        );
+    }
+
+    if (requirement.minimumIndustryExperienceMandatory) {
+        recordMandatoryCondition(
+            `Minimum industry experience: ${requirement.minimumIndustryExperience || 0} years`,
+            industryExperienceResults.isEligible,
+            `trainer has ${industryExperienceResults.actual} years`
+        );
+    }
+    if (requirement.minimumTeachingExperienceMandatory) {
+        recordMandatoryCondition(
+            `Minimum teaching experience: ${requirement.minimumTeachingExperience || 0} years`,
+            teachingExperienceResults.isEligible,
+            `trainer has ${teachingExperienceResults.actual} years`
+        );
+    }
+
+    for (const name of mandatoryQualifications) {
+        const evidence = qualificationResults.evidenceResults.find(
+            (result) => result.required.toLowerCase() === name.trim().toLowerCase()
+        );
+        recordMandatoryCondition(
+            `Qualification: ${name}`,
+            Boolean(evidence && evidence.evidencePercentage > 0),
+            evidence?.evidenceReason || "qualification not found"
+        );
+    }
+    for (const name of mandatoryCertifications) {
+        const evidence = certificationResults.evidenceResults.find(
+            (result) => result.title.toLowerCase() === name.trim().toLowerCase()
+        );
+        recordMandatoryCondition(
+            `Certification: ${name}`,
+            Boolean(evidence && evidence.evidencePercentage > 0),
+            evidence?.evidenceReason || "certification not found"
+        );
+    }
+
+    const mandatoryFailures = [...new Set(mandatoryConditions.failed)];
+    const isEligible = mandatoryFailures.length === 0;
+    const category = getMatchCategory(scoringResults.totalScore, isEligible);
 
     return {
         totalScore: scoringResults.totalScore,
         isEligible,
         status: isEligible ? "eligible" : "ineligible",
+        category,
+        mandatoryFailures,
+        mandatoryConditions,
         scoreBreakdown: scoringResults.scoreBreakdown,
         matchResults,
         details: {
@@ -375,7 +647,12 @@ const calculateTrainerMatch = (requirement, trainerProfile) => {
 
 // helper to prepare matching data for MongoDB
 const prepareTrainerMatchData = (requirementId, trainerId, matchResults) => {
-    const { details, scoreBreakdown } = matchResults;
+    const {
+        category,
+        details,
+        mandatoryFailures,
+        scoreBreakdown,
+    } = matchResults;
 
     const matchedSkills = details.skills.matchedSkills.map(
         (skill) => skill.name
@@ -404,6 +681,61 @@ const prepareTrainerMatchData = (requirementId, trainerId, matchResults) => {
                 .join(", ")}`
         );
     }
+    if (details.qualifications.missingQualifications.length > 0) {
+        matchReasons.push(
+            `Missing or unsupported qualifications: ${details.qualifications.missingQualifications.join(", ")}`
+        );
+    }
+    if (details.certifications.missingCertifications.length > 0) {
+        matchReasons.push(
+            `Missing, unverified, rejected, or expired certifications: ${details.certifications.missingCertifications
+                .map((certificate) => `${certificate.title} (${certificate.reason})`)
+                .join(", ")}`
+        );
+    }
+    const evidenceNotes = [
+        ...details.skills.matchedSkills
+            .filter((skill) => skill.evidencePercentage < 100)
+            .map((skill) =>
+                `${skill.name}: ${skill.evidencePercentage}% (${skill.evidenceReason})`
+            ),
+        ...details.qualifications.evidenceResults
+            .filter((result) => result.evidencePercentage < 100)
+            .map((result) =>
+                `${result.required}: ${result.evidencePercentage}% (${result.evidenceReason})`
+            ),
+        ...details.certifications.evidenceResults
+            .filter((result) => result.evidencePercentage < 100)
+            .map((result) =>
+                `${result.title}: ${result.evidencePercentage}% (${result.evidenceReason})`
+            ),
+    ];
+    if (evidenceNotes.length > 0) {
+        matchReasons.push(`Evidence notes: ${evidenceNotes.join("; ")}`);
+    }
+    if (mandatoryFailures.length > 0) {
+        matchReasons.push(
+            `Mandatory conditions failed: ${mandatoryFailures.join("; ")}`
+        );
+    } else {
+        matchReasons.push("All mandatory conditions passed");
+    }
+    matchReasons.push(
+        `Match score: ${matchResults.totalScore.toFixed(2)} (${category})`
+    );
+    const criterionLabels = {
+        competencyMatch: "Competency level",
+        requiredSkills: "Skills evidence",
+        qualification: "Qualification evidence",
+        industryExperience: "Industry experience",
+        teachingExperience: "Teaching experience",
+        certification: "Certification evidence",
+    };
+    for (const [criterion, score] of Object.entries(scoreBreakdown)) {
+        matchReasons.push(
+            `${criterionLabels[criterion]}: ${score.matchPercentage}% match, ${score.earnedScore}/${score.weight} weighted points`
+        );
+    }
 
     return {
         trainingRequirement: requirementId,
@@ -411,6 +743,12 @@ const prepareTrainerMatchData = (requirementId, trainerId, matchResults) => {
 
         matchScore: matchResults.totalScore,
         isEligible: matchResults.isEligible,
+        category,
+        mandatoryFailures,
+        mandatoryConditions: {
+            passed: matchResults.mandatoryConditions.passed,
+            failed: matchResults.mandatoryConditions.failed,
+        },
 
         scoreBreakdown,
 
@@ -436,11 +774,16 @@ const prepareTrainerMatchData = (requirementId, trainerId, matchResults) => {
 };
 
 const getTrainerMatches = async (requirementId) => {
-    // 1. Find the training requirement
     const requirement = await TrainingRequirement.findById(requirementId);
 
     if (!requirement) {
-        throw new Error("Training requirement not found");
+        throw new ApiError(404, "Training requirement not found");
+    }
+    if (["assigned", "closed"].includes(requirement.status)) {
+        throw new ApiError(
+            409,
+            "Cannot calculate matches for an assigned or closed requirement"
+        );
     }
 
     // 2. Find trainer profiles and populate their user details
@@ -498,6 +841,7 @@ const getTrainerMatches = async (requirementId) => {
                 },
 
                 update: {
+                    // Keep the admin's shortlist/selection decision untouched.
                     $set: matchData,
                 },
 
@@ -528,5 +872,7 @@ module.exports = {
     calculateCertificationMatch,
     calculateWeightedScore,
     calculateTrainerMatch,
+    getMatchCategory,
+    prepareTrainerMatchData,
     getTrainerMatches
 };

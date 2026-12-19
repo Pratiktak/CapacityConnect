@@ -309,21 +309,12 @@ async function loginUser(req, res) {
             });
         }
 
-        // 5. Check trainer approval
-        if (user.role === "trainer" && user.approvalStatus !== "approved") {
-            return res.status(403).json({
-                success: false,
-                message:
-                    user.approvalStatus === "rejected"
-                        ? "Your trainer application was rejected"
-                        : "Your trainer account is awaiting admin approval",
-            });
-        }
-
-        // 6. Generate JWT and set HTTP-only cookie
+        // 5. Generate JWT and set HTTP-only cookie.
+        // Pending/rejected trainers may log in to complete or view their
+        // verification/profile workflows; trainer course routes enforce approval.
         generateToken(user._id, res, user.tokenVersion || 0);
 
-        // 7. Send user details without password
+        // 6. Send user details without password
         return res.status(200).json({
             success: true,
             message: "Login successful",

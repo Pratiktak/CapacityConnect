@@ -1,7 +1,7 @@
 const allowedEnrollmentTransitions = Object.freeze({
     pending: ["enrolled", "rejected", "cancelled", "pending"],
     enrolled: ["completed", "cancelled"],
-    completed: [],
+    completed: ["enrolled"],
     rejected: ["pending"],
     cancelled: ["pending"],
     approved: ["enrolled"],

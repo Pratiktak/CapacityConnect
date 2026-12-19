@@ -26,6 +26,19 @@ const trainerMatchSchema = new mongoose.Schema(
       default: false,
     },
 
+    category: {
+      type: String,
+      enum: ["Strong Match", "Partial Match", "No Match"],
+      default: "No Match",
+    },
+
+    mandatoryFailures: [String],
+
+    mandatoryConditions: {
+      passed: [String],
+      failed: [String],
+    },
+
     scoreBreakdown: {
       competencyMatch: {
         matchPercentage: Number,

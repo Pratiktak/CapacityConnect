@@ -1,5 +1,64 @@
 
 const { body } = require("express-validator");
+const {
+    mergeScoringWeights,
+    validateWeightOverrides,
+} = require("../utils/scoringWeights.js");
+
+const competencyLevelValidator = [
+    body("minimumCompetencyLevel")
+        .optional()
+        .custom((value) =>
+            value !== null &&
+            typeof value === "object" &&
+            !Array.isArray(value) &&
+            Object.keys(value).every((key) => ["level", "isMandatory"].includes(key))
+        )
+        .withMessage("Minimum competency level must contain only level and isMandatory"),
+    body("minimumCompetencyLevel.level")
+        .optional()
+        .isIn(["beginner", "intermediate", "advanced", "expert"])
+        .withMessage("Invalid minimum competency level"),
+    body("minimumCompetencyLevel.isMandatory")
+        .optional()
+        .custom((value) => typeof value === "boolean")
+        .withMessage("Minimum competency isMandatory must be a boolean"),
+];
+
+const mandatoryExperienceValidator = (field) =>
+    body(field)
+        .optional()
+        .custom((value) => typeof value === "boolean")
+        .withMessage(`${field} must be a boolean`);
+
+const mandatoryNamesValidator = (field, maximum, maxLength) =>
+    body(field)
+        .optional()
+        .isArray({ max: maximum })
+        .withMessage(`${field} must be an array`)
+        .bail()
+        .custom((items) =>
+            items.every((item) =>
+                typeof item === "string" &&
+                item.trim().length >= 2 &&
+                item.trim().length <= maxLength
+            )
+        )
+        .withMessage(`Each ${field} entry must contain 2 to ${maxLength} characters`);
+
+const createWeightsValidator = body("scoringWeights")
+    .optional()
+    .custom((weights) => {
+        mergeScoringWeights(undefined, weights);
+        return true;
+    });
+
+const updateWeightsValidator = body("scoringWeights")
+    .optional()
+    .custom((weights) => {
+        validateWeightOverrides(weights);
+        return true;
+    });
 
 const trainingRequirementValidator = [
     // Validate title
@@ -71,6 +130,18 @@ const trainingRequirementValidator = [
         .optional()
         .custom((value) => typeof value === "boolean")
         .withMessage("isMandatory must be a boolean value"),
+    body("requiredSkills.*.skill")
+        .optional({ nullable: true })
+        .isMongoId()
+        .withMessage("Invalid skill ID"),
+    body("requiredSkills.*.competency")
+        .optional({ nullable: true })
+        .isMongoId()
+        .withMessage("Invalid competency ID"),
+
+    ...competencyLevelValidator,
+    mandatoryExperienceValidator("minimumIndustryExperienceMandatory"),
+    mandatoryExperienceValidator("minimumTeachingExperienceMandatory"),
 
     // Validate required qualifications (optional)
     body("requiredQualifications")
@@ -117,60 +188,10 @@ const trainingRequirementValidator = [
             )
         )
         .withMessage("Each certification must be between 2 and 150 characters"),
+    mandatoryNamesValidator("mandatoryCertifications", 20, 150),
+    mandatoryNamesValidator("mandatoryQualifications", 20, 100),
 
-    // Validate scoring weights (optional)
-    body("scoringWeights")
-        .optional()
-        .custom((weights) => {
-            if (
-                weights === null ||
-                typeof weights !== "object" ||
-                Array.isArray(weights)
-            ) {
-                throw new Error("Scoring weights must be an object");
-            }
-
-            const defaults = {
-                competencyMatch: 30,
-                requiredSkills: 25,
-                qualification: 15,
-                industryExperience: 15,
-                teachingExperience: 10,
-                certification: 5,
-            };
-
-            const allowedKeys = Object.keys(defaults);
-
-            for (const key of Object.keys(weights)) {
-                if (!allowedKeys.includes(key)) {
-                    throw new Error(`Invalid scoring weight: ${key}`);
-                }
-
-                if (
-                    typeof weights[key] !== "number" ||
-                    !Number.isFinite(weights[key]) ||
-                    weights[key] < 0
-                ) {
-                    throw new Error(`${key} must be a non-negative number`);
-                }
-            }
-
-            const finalWeights = {
-                ...defaults,
-                ...weights,
-            };
-
-            const total = Object.values(finalWeights).reduce(
-                (sum, value) => sum + value,
-                0
-            );
-
-            if (total !== 100) {
-                throw new Error("Scoring weights must total exactly 100");
-            }
-
-            return true;
-        }),
+    createWeightsValidator,
 ];
 
 const updateTrainingRequirementValidator = [
@@ -240,6 +261,18 @@ const updateTrainingRequirementValidator = [
         .optional()
         .isBoolean()
         .withMessage("isMandatory must be a boolean"),
+    body("requiredSkills.*.skill")
+        .optional({ nullable: true })
+        .isMongoId()
+        .withMessage("Invalid skill ID"),
+    body("requiredSkills.*.competency")
+        .optional({ nullable: true })
+        .isMongoId()
+        .withMessage("Invalid competency ID"),
+
+    ...competencyLevelValidator,
+    mandatoryExperienceValidator("minimumIndustryExperienceMandatory"),
+    mandatoryExperienceValidator("minimumTeachingExperienceMandatory"),
 
     body("requiredQualifications")
         .optional()
@@ -282,49 +315,14 @@ const updateTrainingRequirementValidator = [
             )
         )
         .withMessage("Each certification must be between 2 and 150 characters"),
+    mandatoryNamesValidator("mandatoryCertifications", 20, 150),
+    mandatoryNamesValidator("mandatoryQualifications", 20, 100),
 
-    body("scoringWeights")
-        .optional()
-        .custom((weights) => {
-            if (
-                weights === null ||
-                typeof weights !== "object" ||
-                Array.isArray(weights)
-            ) {
-                throw new Error("Scoring weights must be an object");
-            }
-
-            const allowedKeys = [
-                "competencyMatch",
-                "requiredSkills",
-                "qualification",
-                "industryExperience",
-                "teachingExperience",
-                "certification",
-            ];
-
-            for (const key of Object.keys(weights)) {
-                if (!allowedKeys.includes(key)) {
-                    throw new Error(`Invalid scoring weight: ${key}`);
-                }
-
-                if (
-                    typeof weights[key] !== "number" ||
-                    !Number.isFinite(weights[key]) ||
-                    weights[key] < 0
-                ) {
-                    throw new Error(
-                        `${key} must be a non-negative number`
-                    );
-                }
-            }
-
-            return true;
-        }),
+    updateWeightsValidator,
 
     body("status")
         .optional()
-        .isIn(["draft", "open", "assigned", "closed"])
+        .isIn(["draft", "open", "assigned"])
         .withMessage("Invalid training requirement status"),
 ];
 

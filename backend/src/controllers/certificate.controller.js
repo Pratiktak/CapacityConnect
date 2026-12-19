@@ -6,6 +6,7 @@ const Progress = require("../models/progress.model.js");
 const Enrollment = require("../models/enrollment.model.js");
 const User = require("../models/user.model.js");
 const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
+const { notifyBestEffort } = require("../services/notification.service.js");
 
 const {
     generateCertificateId,
@@ -122,6 +123,14 @@ const generateCertificate = async (req, res) => {
             certificateUrl,
             publicId,
             issuedAt,
+        });
+
+        await notifyBestEffort([traineeId], {
+            title: "Certificate issued",
+            message: `Your certificate for \"${course.title}\" has been issued.`,
+            type: "certificate",
+            relatedId: certificate._id,
+            event: "certificate-issued",
         });
 
         return res.status(201).json({

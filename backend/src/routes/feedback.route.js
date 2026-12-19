@@ -1,6 +1,6 @@
 const express = require("express");
 
-const { protectRoute } = require("../middleware/auth.middleware.js");
+const { protectRoute, requireApprovedTrainer } = require("../middleware/auth.middleware.js");
 const authorizeRoles = require("../middleware/role.middleware.js");
 
 const {
@@ -17,7 +17,7 @@ router.post("/:courseId", protectRoute, authorizeRoles("trainee"), submitFeedbac
 // Get logged-in trainee's feedback
 router.get("/my", protectRoute, authorizeRoles("trainee"), getMyFeedback);
 // Get feedback for a course (Trainer/Admin)
-router.get("/course/:courseId", protectRoute, authorizeRoles("trainer", "admin"), getCourseFeedback);
+router.get("/course/:courseId", protectRoute, authorizeRoles("trainer", "admin"), requireApprovedTrainer, getCourseFeedback);
 // Admin can hide or restore feedback
 router.patch("/:feedbackId/status", protectRoute, authorizeRoles("admin"), updateFeedbackStatus);
 

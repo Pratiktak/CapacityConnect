@@ -2,6 +2,16 @@ const mongoose = require("mongoose");
 
 const Course = require("../models/course.model.js");
 const TrainingRequirement = require("../models/traningRequirement.model.js");
+const Enrollment = require("../models/enrollment.model.js");
+const Progress = require("../models/progress.model.js");
+const AssessmentAttempt = require("../models/assessmentAttempt.model.js");
+const Certificate = require("../models/certificate.model.js");
+const CourseModule = require("../models/courseModule.model.js");
+const CourseTopic = require("../models/courseTopic.model.js");
+const Assessment = require("../models/assessment.model.js");
+const LearningResource = require("../models/learningResource.model.js");
+const { createCleanupTask, processOneCleanupTask } =
+    require("../services/cloudinaryCleanup.service.js");
 
 // Create a course for an assigned training requirement
 const createCourse = async (req, res) => {
@@ -154,6 +164,22 @@ const submitCourse = async (req, res) => {
             });
         }
 
+        const publishedModuleIds = await CourseModule.find({
+            course: course._id,
+            status: "published",
+        }).distinct("_id");
+        const publishedTopicExists = publishedModuleIds.length > 0 &&
+            await CourseTopic.exists({
+                module: { $in: publishedModuleIds },
+                status: "published",
+            });
+        if (!publishedTopicExists) {
+            return res.status(400).json({
+                success: false,
+                message: "A course must have at least one published module containing a published topic before submission",
+            });
+        }
+
         // Allow submission only for draft or rejected courses
         if (!["draft", "rejected"].includes(course.status)) {
             return res.status(400).json({
@@ -279,10 +305,203 @@ const getPublishedCourseById = async (req, res) => {
     }
 };
 
+// Update a course owned by the logged-in trainer
+const updateTrainerCourse = async (req, res) => {
+    try {
+        const { courseId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(courseId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid course ID",
+            });
+        }
+
+        const course = await Course.findOne({
+            _id: courseId,
+            trainer: req.user._id,
+        });
+
+        if (!course) {
+            return res.status(404).json({
+                success: false,
+                message: "Course not found or access denied",
+            });
+        }
+
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
+            });
+        }
+
+        if (["submitted", "approved"].includes(course.status)) {
+            return res.status(409).json({
+                success: false,
+                message: `Cannot edit a course with status: ${course.status}`,
+            });
+        }
+
+        const protectedFields = [
+            "trainer",
+            "trainingRequirement",
+            "createdBy",
+            "status",
+            "rejectionReason",
+        ];
+        const protectedField = protectedFields.find((field) =>
+            Object.prototype.hasOwnProperty.call(req.body, field)
+        );
+        if (protectedField) {
+            return res.status(400).json({
+                success: false,
+                message: `${protectedField} cannot be changed`,
+            });
+        }
+
+        const allowedFields = course.status === "published"
+            ? ["title", "description", "learningObjectives"]
+            : ["title", "description", "learningObjectives", "prerequisites", "duration", "level", "startDate", "endDate"];
+
+        const nextStartDate = Object.prototype.hasOwnProperty.call(req.body, "startDate")
+            ? req.body.startDate
+            : course.startDate;
+        const nextEndDate = Object.prototype.hasOwnProperty.call(req.body, "endDate")
+            ? req.body.endDate
+            : course.endDate;
+        if (nextStartDate && nextEndDate && new Date(nextEndDate).getTime() <= new Date(nextStartDate).getTime()) {
+            return res.status(400).json({
+                success: false,
+                message: "End date must be later than start date",
+            });
+        }
+
+        for (const field of allowedFields) {
+            if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+                course[field] = req.body[field];
+            }
+        }
+
+        await course.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Course updated successfully",
+            data: course,
+        });
+    } catch (error) {
+        console.error("Update trainer course error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update course",
+        });
+    }
+};
+
+// Hard-delete a course only when it has no learner or certificate dependencies
+const deleteTrainerCourse = async (req, res) => {
+    try {
+        const { courseId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(courseId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid course ID",
+            });
+        }
+
+        const course = await Course.findOne({
+            _id: courseId,
+            trainer: req.user._id,
+        });
+
+        if (!course) {
+            return res.status(404).json({
+                success: false,
+                message: "Course not found or access denied",
+            });
+        }
+
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
+            });
+        }
+
+        if (!["draft", "rejected"].includes(course.status)) {
+            return res.status(409).json({
+                success: false,
+                message: `Cannot delete a course with status: ${course.status}`,
+            });
+        }
+
+        const assessmentIds = await Assessment.find({ course: courseId }).distinct("_id");
+        const [enrollmentCount, progressCount, attemptCount, certificateCount] =
+            await Promise.all([
+                Enrollment.countDocuments({ course: courseId }),
+                Progress.countDocuments({ course: courseId }),
+                AssessmentAttempt.countDocuments({ assessment: { $in: assessmentIds } }),
+                Certificate.countDocuments({ course: courseId }),
+            ]);
+
+        if (enrollmentCount > 0 || progressCount > 0 ||
+            attemptCount > 0 || certificateCount > 0) {
+            return res.status(409).json({
+                success: false,
+                message: "Course has learner progress or certificates and cannot be deleted",
+            });
+        }
+
+        const modules = await CourseModule.find({ course: courseId }).select("_id");
+        const moduleIds = modules.map((module) => module._id);
+        const topics = await CourseTopic.find({ module: { $in: moduleIds } }).select("_id");
+        const topicIds = topics.map((topic) => topic._id);
+        const resources = await LearningResource.find({ topic: { $in: topicIds } })
+            .select("publicId resourceType");
+
+        for (const resource of resources) {
+            if (resource.publicId) {
+                await createCleanupTask({
+                    publicId: resource.publicId,
+                    resourceType: resource.resourceType === "video" ? "video" : "raw",
+                    reason: "resource_deletion",
+                    trainerId: req.user._id,
+                    armed: true,
+                });
+            }
+        }
+
+        await LearningResource.deleteMany({ topic: { $in: topicIds } });
+        await CourseTopic.deleteMany({ module: { $in: moduleIds } });
+        await CourseModule.deleteMany({ course: courseId });
+        await Assessment.deleteMany({ course: courseId });
+        await course.deleteOne();
+
+        for (const resource of resources) {
+            if (resource.publicId) {
+                await processOneCleanupTask();
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Course deleted successfully",
+        });
+    } catch (error) {
+        console.error("Delete trainer course error:", error);
+        return res.status(503).json({
+            success: false,
+            message: "Course deletion could not be completed safely",
+        });
+    }
+};
+
 module.exports = {
     createCourse,
     getMyCourses,
     submitCourse,
+    updateTrainerCourse,
+    deleteTrainerCourse,
     getPublishedCourses,
     getPublishedCourseById
 };

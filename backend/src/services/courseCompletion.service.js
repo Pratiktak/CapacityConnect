@@ -126,7 +126,9 @@ const calculateCourseCompletion = async (courseId, traineeId) => {
     if (enrollment) {
         const nextStatus = isComplete && enrollment.status !== "completed"
             ? "completed"
-            : enrollment.status;
+            : !isComplete && enrollment.status === "completed"
+                ? "enrolled"
+                : enrollment.status;
 
         if (nextStatus !== enrollment.status) {
             await transitionEnrollment({

@@ -4,6 +4,9 @@ const CourseModule = require("../models/courseModule.model.js");
 const CourseTopic = require("../models/courseTopic.model.js");
 const LearningResource = require("../models/learningResource.model.js");
 const { uploadFile } = require("../utils/uploadToCloudinary.js");
+const Progress = require("../models/progress.model.js");
+const { createCleanupTask, processOneCleanupTask } =
+    require("../services/cloudinaryCleanup.service.js");
 
 // Create a learning resource for a topic
 const createLearningResource = async (req, res) => {
@@ -115,6 +118,19 @@ const createLearningResource = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "Topic not found or you are not its trainer",
+            });
+        }
+
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
+            });
+        }
+        if (["submitted", "approved"].includes(course.status)) {
+            return res.status(409).json({
+                success: false,
+                message: `Cannot edit a resource while the course is ${course.status}`,
             });
         }
 
@@ -313,8 +329,145 @@ const archiveLearningResource = async (req, res) => {
     }
 };
 
+const findOwnedResourceContext = async (resourceId, trainerId) => {
+    const resource = await LearningResource.findById(resourceId);
+    if (!resource) {
+        return { resource: null, topic: null, courseModule: null, course: null };
+    }
+    const topic = await CourseTopic.findById(resource.topic);
+    if (!topic) {
+        return { resource, topic: null, courseModule: null, course: null };
+    }
+    const courseModule = await CourseModule.findById(topic.module);
+    if (!courseModule) {
+        return { resource, topic, courseModule: null, course: null };
+    }
+    const course = await Course.findOne({
+        _id: courseModule.course,
+        trainer: trainerId,
+    });
+    return { resource, topic, courseModule, course };
+};
+
+const updateTrainerResource = async (req, res) => {
+    try {
+        const { resource, topic, courseModule, course } =
+            await findOwnedResourceContext(req.params.resourceId, req.user._id);
+        if (!resource || !topic || !courseModule || !course) {
+            return res.status(404).json({
+                success: false,
+                message: "Learning resource not found or access denied",
+            });
+        }
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
+            });
+        }
+        if (["submitted", "approved"].includes(course.status)) {
+            return res.status(409).json({
+                success: false,
+                message: `Cannot delete a resource while the course is ${course.status}`,
+            });
+        }
+
+        if (Object.prototype.hasOwnProperty.call(req.body, "title")) {
+            resource.title = req.body.title;
+        }
+        if (Object.prototype.hasOwnProperty.call(req.body, "description")) {
+            resource.description = req.body.description;
+        }
+        await resource.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Learning resource updated successfully",
+            data: resource,
+        });
+    } catch (error) {
+        console.error("Update trainer resource error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update learning resource",
+        });
+    }
+};
+
+const deleteTrainerResource = async (req, res) => {
+    try {
+        const { resource, topic, courseModule, course } =
+            await findOwnedResourceContext(req.params.resourceId, req.user._id);
+        if (!resource || !topic || !courseModule || !course) {
+            return res.status(404).json({
+                success: false,
+                message: "Learning resource not found or access denied",
+            });
+        }
+        if (course.status === "archived") {
+            return res.status(409).json({
+                success: false,
+                message: "Archived courses cannot be modified",
+            });
+        }
+
+        if (topic.status === "published") {
+            const progress = await Progress.findOne({
+                course: courseModule.course,
+                completedTopics: topic._id,
+            }).select("_id");
+            if (progress) {
+                return res.status(409).json({
+                    success: false,
+                    message: "Resource cannot be deleted because trainees have progress",
+                });
+            }
+        }
+
+        if (resource.publicId) {
+            await createCleanupTask({
+                publicId: resource.publicId,
+                resourceType: resource.resourceType === "video" ? "video" : "raw",
+                reason: "resource_deletion",
+                trainerId: req.user._id,
+                armed: true,
+            });
+        }
+
+        await resource.deleteOne();
+
+        if (resource.publicId) {
+            try {
+                await processOneCleanupTask();
+            } catch (cleanupError) {
+                console.error(
+                    "Learning resource Cloudinary cleanup failed after database deletion:",
+                    cleanupError.message
+                );
+                return res.status(202).json({
+                    success: true,
+                    message: "Resource deleted; Cloudinary cleanup requires retry",
+                });
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Learning resource deleted successfully",
+        });
+    } catch (error) {
+        console.error("Delete trainer resource error:", error);
+        return res.status(503).json({
+            success: false,
+            message: "Resource deletion could not be completed safely",
+        });
+    }
+};
+
 module.exports = {
     createLearningResource,
     getTopicResources,
-    archiveLearningResource
+    archiveLearningResource,
+    updateTrainerResource,
+    deleteTrainerResource,
 };

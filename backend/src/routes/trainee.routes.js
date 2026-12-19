@@ -28,6 +28,7 @@ const {
     startAssessment,
     submitAssessment,
     getMyAssessmentAttempts,
+    getAssessmentAttemptResult,
 } = require("../controllers/assessmentAttempt.controller.js");
 const { submitAssessmentValidator } = require("../validators/assessmentAttempt.validator.js");
 const {
@@ -38,6 +39,13 @@ const {
 const {
     getTraineeDashboard,
 } = require("../controllers/traineeDashboard.controller.js");
+const {
+    getTraineeProfile,
+    updateTraineeProfile,
+} = require("../controllers/profile.controller.js");
+const {
+    traineeProfileValidator,
+} = require("../validators/profile.validator.js");
 
 const router = express.Router();
 const publishedCourseListValidator = [
@@ -61,6 +69,9 @@ const publishedCourseListValidator = [
 const mongoParam = (name) => param(name)
     .isMongoId()
     .withMessage(`Invalid ${name}`);
+
+router.get("/profile", protectRoute, authorizeRoles("trainee"), getTraineeProfile);
+router.put("/profile", protectRoute, authorizeRoles("trainee"), traineeProfileValidator, validate, updateTraineeProfile);
 
 // Get all published courses
 router.get("/courses", protectRoute, authorizeRoles("trainee"), publishedCourseListValidator, validate, getPublishedCourses);
@@ -86,6 +97,7 @@ router.get("/courses/:courseId/assessments", protectRoute, authorizeRoles("train
 router.post("/assessments/:assessmentId/start", protectRoute, authorizeRoles("trainee"), mongoParam("assessmentId"), validate, startAssessment);
 // Submit an assessment attempt
 router.post("/assessment-attempts/:attemptId/submit", protectRoute, authorizeRoles("trainee"), submitAssessmentValidator, validate, submitAssessment);
+router.get("/assessment-attempts/:attemptId", protectRoute, authorizeRoles("trainee"), mongoParam("attemptId"), validate, getAssessmentAttemptResult);
 // Get my attempts for a specific assessment
 router.get("/assessments/:assessmentId/my-attempts", protectRoute, authorizeRoles("trainee"), mongoParam("assessmentId"), validate, getMyAssessmentAttempts);
 

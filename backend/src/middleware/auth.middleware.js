@@ -1,6 +1,21 @@
 const User = require("../models/user.model.js");
 const { verifyToken } = require("../utils/token.js");
 
+const requireApprovedTrainer = (req, res, next) => {
+    if (req.user.role === "admin" || req.user.role !== "trainer") {
+        return next();
+    }
+
+    if (req.user.approvalStatus !== "approved") {
+        return res.status(403).json({
+            success: false,
+            message: "Your trainer account is not approved",
+        });
+    }
+
+    return next();
+};
+
 const protectRoute = async (req, res, next) => {
     try {
         // 1. Get token from cookies
@@ -84,4 +99,4 @@ const protectRoute = async (req, res, next) => {
     }
 };
 
-module.exports = { protectRoute };
+module.exports = { protectRoute, requireApprovedTrainer };

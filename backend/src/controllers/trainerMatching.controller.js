@@ -27,10 +27,16 @@ const getTrainerMatchesController = async (req, res) => {
     } catch (error) {
         console.error("Get trainer matches error:", error);
 
-        if (error.message === "Training requirement not found") {
-            return res.status(404).json({
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
                 success: false,
                 message: error.message,
+            });
+        }
+        if (error.name === "CastError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid training requirement ID",
             });
         }
 

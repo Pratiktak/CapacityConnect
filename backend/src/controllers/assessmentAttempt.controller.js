@@ -404,8 +404,59 @@ const getMyAssessmentAttempts = async (req, res) => {
     }
 };
 
+// Return one result to its owner. Correct answers are revealed only after the
+// due date or after the trainee has used every allowed attempt.
+const getAssessmentAttemptResult = async (req, res) => {
+    try {
+        const { attemptId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(attemptId)) {
+            return res.status(400).json({ success: false, message: "Invalid attempt ID" });
+        }
+
+        const attempt = await AssessmentAttempt.findOne({
+            _id: attemptId,
+            trainee: req.user._id,
+        }).select("_id assessment trainee answers score totalMarks isPassed percentage expiresAt startedAt submittedAt status createdAt");
+        if (!attempt) {
+            return res.status(404).json({ success: false, message: "Assessment attempt not found" });
+        }
+
+        const assessment = await Assessment.findById(attempt.assessment)
+            .select("_id course title description questions duration totalMarks passingMarks dueDate maxAttempts isRequired");
+        if (!assessment) {
+            return res.status(404).json({ success: false, message: "Assessment not found" });
+        }
+
+        const completedAttemptCount = await AssessmentAttempt.countDocuments({
+            assessment: assessment._id,
+            trainee: req.user._id,
+            status: { $in: ["submitted", "evaluated", "expired"] },
+        });
+        const dueDatePassed = Boolean(assessment.dueDate && new Date(assessment.dueDate).getTime() <= Date.now());
+        const revealAnswers = dueDatePassed || completedAttemptCount >= assessment.maxAttempts;
+        const assessmentData = assessment.toObject ? assessment.toObject() : { ...assessment };
+        if (!revealAnswers && Array.isArray(assessmentData.questions)) {
+            assessmentData.questions = assessmentData.questions.map(({ correctAnswer, ...question }) => question);
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Assessment attempt result fetched successfully",
+            data: {
+                attempt,
+                assessment: assessmentData,
+                correctAnswersRevealed: revealAnswers,
+            },
+        });
+    } catch (error) {
+        console.error("Get assessment attempt result error:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch assessment attempt result" });
+    }
+};
+
 module.exports = {
     startAssessment,
     submitAssessment,
     getMyAssessmentAttempts,
+    getAssessmentAttemptResult,
 };

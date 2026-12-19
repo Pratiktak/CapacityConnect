@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Course = require("../models/course.model.js");
 const Enrollment = require("../models/enrollment.model.js");
 const { transitionEnrollment } = require("../utils/enrollmentTransitions.js");
+const { notifyBestEffort } = require("../services/notification.service.js");
 
 // Request enrollment for a course by a trainee
 const requestEnrollment = async (req, res) => {
@@ -42,6 +43,14 @@ const requestEnrollment = async (req, res) => {
                 });
                 existingEnrollment.completedAt = null;
                 await existingEnrollment.save();
+
+                await notifyBestEffort([req.user._id], {
+                    title: "Enrollment request resubmitted",
+                    message: "Your enrollment request has been submitted again.",
+                    type: "enrollment",
+                    relatedId: existingEnrollment._id,
+                    event: "enrollment-rerequested",
+                });
 
                 return res.status(200).json({
                     success: true,
