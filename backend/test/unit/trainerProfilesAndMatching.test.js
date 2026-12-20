@@ -2,43 +2,43 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { validationResult } = require("express-validator");
 
-const Competency = require("../src/models/competency.model.js");
-const TrainerProfile = require("../src/models/trainerProfile.model.js");
-const TraineeProfile = require("../src/models/traineeProfile.model.js");
-const TrainingRequirement = require("../src/models/traningRequirement.model.js");
-const Course = require("../src/models/course.model.js");
-const Enrollment = require("../src/models/enrollment.model.js");
+const Competency = require("../../src/models/competency.model.js");
+const TrainerProfile = require("../../src/models/trainerProfile.model.js");
+const TraineeProfile = require("../../src/models/traineeProfile.model.js");
+const TrainingRequirement = require("../../src/models/traningRequirement.model.js");
+const Course = require("../../src/models/course.model.js");
+const Enrollment = require("../../src/models/enrollment.model.js");
 const {
     createCompetency,
     getCompetencies,
     updateCompetency,
     deleteCompetency,
-} = require("../src/controllers/masterData.controller.js");
+} = require("../../src/controllers/masterData.controller.js");
 const {
     getTrainerProfile,
     updateTrainerProfile,
     getTrainerDocumentUrl,
     addSubresource,
-} = require("../src/controllers/profile.controller.js");
+} = require("../../src/controllers/profile.controller.js");
 const {
     closeTrainingRequirement,
-} = require("../src/controllers/trainingRequirement.controller.js");
+} = require("../../src/controllers/trainingRequirement.controller.js");
 const { getTrainerProfile: getAdminTrainerProfile } =
-    require("../src/controllers/admin.controller.js");
+    require("../../src/controllers/admin.controller.js");
 const {
     masterListValidator,
-} = require("../src/validators/masterData.validator.js");
+} = require("../../src/validators/masterData.validator.js");
 const {
     traineeProfileValidator,
     skillUpdateValidator,
-} = require("../src/validators/profile.validator.js");
-const validate = require("../src/middleware/validate.middleware.js");
+} = require("../../src/validators/profile.validator.js");
+const validate = require("../../src/middleware/validate.middleware.js");
 const {
     calculateSkillMatch,
-} = require("../src/services/trainerMatching.service.js");
+} = require("../../src/services/trainerMatching.service.js");
 const {
     serializeTrainerDocument,
-} = require("../src/utils/trainerProfileResponse.js");
+} = require("../../src/utils/trainerProfileResponse.js");
 
 const createResponse = () => ({
     statusCode: 200,
@@ -592,7 +592,7 @@ for (const activeStatus of ["pending", "enrolled"]) {
 
 test("Phase 3 migration defaults to dry-run and requires apply confirmation", () => {
     const { parseMigrationArgs, validateApplySafety } =
-        require("../scripts/migratePhase3TrainerMatching.js");
+        require("../../scripts/migratePhase3TrainerMatching.js");
 
     assert.deepEqual(parseMigrationArgs([]), {
         apply: false,

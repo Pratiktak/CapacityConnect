@@ -13,13 +13,13 @@ process.env.CLIENT_URL = "http://localhost:3000";
 
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
-const app = require("../src/app.js");
-const User = require("../src/models/user.model.js");
-const Course = require("../src/models/course.model.js");
-const Enrollment = require("../src/models/enrollment.model.js");
-const Progress = require("../src/models/progress.model.js");
-const Assessment = require("../src/models/assessment.model.js");
-const AssessmentAttempt = require("../src/models/assessmentAttempt.model.js");
+const app = require("../../src/app.js");
+const User = require("../../src/models/user.model.js");
+const Course = require("../../src/models/course.model.js");
+const Enrollment = require("../../src/models/enrollment.model.js");
+const Progress = require("../../src/models/progress.model.js");
+const Assessment = require("../../src/models/assessment.model.js");
+const AssessmentAttempt = require("../../src/models/assessmentAttempt.model.js");
 
 let mongod;
 let dbPath;

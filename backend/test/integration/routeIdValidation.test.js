@@ -7,8 +7,8 @@ process.env.JWT_SECRET = "phase6c-route-validation-secret";
 process.env.JWT_EXPIRES_IN = "1h";
 process.env.CLIENT_URL = "http://localhost:3000";
 
-const app = require("../src/app.js");
-const { User, connectDatabase, closeDatabase, createUser } = require("./phase6c.helpers.js");
+const app = require("../../src/app.js");
+const { User, connectDatabase, closeDatabase, createUser } = require("../helpers/testDatabase.js");
 
 let server;
 let baseUrl;

@@ -2,23 +2,23 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { validationResult } = require("express-validator");
 
-const User = require("../src/models/user.model.js");
+const User = require("../../src/models/user.model.js");
 const {
     getUsers,
     getTrainees,
     getUserById,
     updateUserStatus,
-} = require("../src/controllers/admin.controller.js");
+} = require("../../src/controllers/admin.controller.js");
 const {
     adminUserListValidator,
     adminTraineeListValidator,
     adminUserStatusValidator,
-} = require("../src/validators/adminUser.validator.js");
+} = require("../../src/validators/adminUser.validator.js");
 const {
     requireApprovedTrainer,
-} = require("../src/middleware/auth.middleware.js");
+} = require("../../src/middleware/auth.middleware.js");
 const adminStatusLockService =
-    require("../src/services/adminStatusLock.service.js");
+    require("../../src/services/adminStatusLock.service.js");
 const mongoose = require("mongoose");
 
 const createResponse = () => ({
@@ -579,11 +579,11 @@ test("successful user detail response does not contain authentication secrets", 
 });
 
 test("protectRoute still blocks suspended and unverified trainers", async () => {
-    const tokenUtil = require("../src/utils/token.js");
+    const tokenUtil = require("../../src/utils/token.js");
     const originalVerifyToken = tokenUtil.verifyToken;
     const originalFindById = User.findById;
     const authMiddlewarePath =
-        require.resolve("../src/middleware/auth.middleware.js");
+        require.resolve("../../src/middleware/auth.middleware.js");
 
     tokenUtil.verifyToken = () => ({
         userId: "507f1f77bcf86cd799439011",
@@ -619,7 +619,7 @@ test("protectRoute still blocks suspended and unverified trainers", async () => 
         });
 
         delete require.cache[authMiddlewarePath];
-        const { protectRoute } = require("../src/middleware/auth.middleware.js");
+        const { protectRoute } = require("../../src/middleware/auth.middleware.js");
         const res = createResponse();
         await protectRoute({
             cookies: { token: "test-token" },

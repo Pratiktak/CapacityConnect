@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const mongoose = require("mongoose");
-const User = require("../src/models/user.model.js");
-const Course = require("../src/models/course.model.js");
+const User = require("../../src/models/user.model.js");
+const Course = require("../../src/models/course.model.js");
 
 let databaseName;
 

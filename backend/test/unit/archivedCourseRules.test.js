@@ -1,26 +1,26 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const adminRouter = require("../src/routes/admin.route.js");
-const Course = require("../src/models/course.model.js");
-const CourseModule = require("../src/models/courseModule.model.js");
-const CourseTopic = require("../src/models/courseTopic.model.js");
-const LearningResource = require("../src/models/learningResource.model.js");
-const Assessment = require("../src/models/assessment.model.js");
+const adminRouter = require("../../src/routes/admin.route.js");
+const Course = require("../../src/models/course.model.js");
+const CourseModule = require("../../src/models/courseModule.model.js");
+const CourseTopic = require("../../src/models/courseTopic.model.js");
+const LearningResource = require("../../src/models/learningResource.model.js");
+const Assessment = require("../../src/models/assessment.model.js");
 const {
     createCourseModule,
     publishCourseModule,
-} = require("../src/controllers/courseModule.controller.js");
+} = require("../../src/controllers/courseModule.controller.js");
 const {
     createCourseTopic,
     publishCourseTopic,
-} = require("../src/controllers/courseTopic.controller.js");
+} = require("../../src/controllers/courseTopic.controller.js");
 const {
     createLearningResource,
-} = require("../src/controllers/learningResource.controller.js");
+} = require("../../src/controllers/learningResource.controller.js");
 const {
     createAssessment,
-} = require("../src/controllers/assessment.controller.js");
+} = require("../../src/controllers/assessment.controller.js");
 
 const createResponse = () => ({
     statusCode: 200,

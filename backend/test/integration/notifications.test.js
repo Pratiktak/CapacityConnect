@@ -3,14 +3,14 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 
 const mongoose = require("mongoose");
-const User = require("../src/models/user.model.js");
-const Notification = require("../src/models/notification.model.js");
+const User = require("../../src/models/user.model.js");
+const Notification = require("../../src/models/notification.model.js");
 const {
     notify,
     notifyBestEffort,
-} = require("../src/services/notification.service.js");
-const { deleteNotification } = require("../src/controllers/notification.controller.js");
-const { updateTrainerApproval } = require("../src/controllers/admin.controller.js");
+} = require("../../src/services/notification.service.js");
+const { deleteNotification } = require("../../src/controllers/notification.controller.js");
+const { updateTrainerApproval } = require("../../src/controllers/admin.controller.js");
 
 let databaseName;
 

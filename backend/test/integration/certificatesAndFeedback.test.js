@@ -3,25 +3,25 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 
 const mongoose = require("mongoose");
-const cloudinary = require("../src/config/cloudinary.js");
-const User = require("../src/models/user.model.js");
-const Course = require("../src/models/course.model.js");
-const Certificate = require("../src/models/certificate.model.js");
-const Feedback = require("../src/models/feedback.model.js");
-const Enrollment = require("../src/models/enrollment.model.js");
-const Progress = require("../src/models/progress.model.js");
+const cloudinary = require("../../src/config/cloudinary.js");
+const User = require("../../src/models/user.model.js");
+const Course = require("../../src/models/course.model.js");
+const Certificate = require("../../src/models/certificate.model.js");
+const Feedback = require("../../src/models/feedback.model.js");
+const Enrollment = require("../../src/models/enrollment.model.js");
+const Progress = require("../../src/models/progress.model.js");
 const {
     downloadCertificate,
     verifyCertificate,
     generateCertificate,
-} = require("../src/controllers/certificate.controller.js");
-const { generateCertificatePDF } = require("../src/services/certificate.service.js");
+} = require("../../src/controllers/certificate.controller.js");
+const { generateCertificatePDF } = require("../../src/services/certificate.service.js");
 const {
     getAdminCertificates,
     revokeCertificate,
     getAdminFeedback,
-} = require("../src/controllers/adminCertificateFeedback.controller.js");
-const authorizeRoles = require("../src/middleware/role.middleware.js");
+} = require("../../src/controllers/adminCertificateFeedback.controller.js");
+const authorizeRoles = require("../../src/middleware/role.middleware.js");
 
 let databaseName;
 

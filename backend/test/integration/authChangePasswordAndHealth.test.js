@@ -9,27 +9,27 @@ process.env.JWT_EXPIRES_IN = "1h";
 process.env.COOKIE_SECURE = "false";
 process.env.COOKIE_SAME_SITE = "strict";
 
-const app = require("../src/app.js");
-const authRouter = require("../src/routes/auth.route.js");
-const { protectRoute } = require("../src/middleware/auth.middleware.js");
+const app = require("../../src/app.js");
+const authRouter = require("../../src/routes/auth.route.js");
+const { protectRoute } = require("../../src/middleware/auth.middleware.js");
 const {
     changePasswordLimiter,
-} = require("../src/middleware/authRateLimit.middleware.js");
+} = require("../../src/middleware/authRateLimit.middleware.js");
 const {
     changePasswordValidator,
-} = require("../src/validators/auth.validator.js");
-const validate = require("../src/middleware/validate.middleware.js");
+} = require("../../src/validators/auth.validator.js");
+const validate = require("../../src/middleware/validate.middleware.js");
 const {
     changePassword,
     loginUser,
-} = require("../src/controllers/auth.controller.js");
-const { hashPassword } = require("../src/utils/password.js");
+} = require("../../src/controllers/auth.controller.js");
+const { hashPassword } = require("../../src/utils/password.js");
 const {
     User,
     connectDatabase,
     closeDatabase,
     response,
-} = require("./phase6c.helpers.js");
+} = require("../helpers/testDatabase.js");
 
 const request = (server, method, path, body) => new Promise((resolve, reject) => {
     const address = server.address();

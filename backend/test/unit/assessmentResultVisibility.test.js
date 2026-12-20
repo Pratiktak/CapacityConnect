@@ -1,9 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const AssessmentAttempt = require("../src/models/assessmentAttempt.model.js");
-const Assessment = require("../src/models/assessment.model.js");
-const { getAssessmentAttemptResult } = require("../src/controllers/assessmentAttempt.controller.js");
+const AssessmentAttempt = require("../../src/models/assessmentAttempt.model.js");
+const Assessment = require("../../src/models/assessment.model.js");
+const { getAssessmentAttemptResult } = require("../../src/controllers/assessmentAttempt.controller.js");
 
 const response = () => ({
     statusCode: 200,

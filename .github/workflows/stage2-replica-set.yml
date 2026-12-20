@@ -72,7 +72,7 @@ jobs:
 
       - name: Run credential operation replica-set tests
         working-directory: backend
-        run: node --test test/credentialOperationTransactions.test.js
+        run: node --test test/integration/credentialOperationTransactions.test.js
 
       - name: Run complete backend test suite
         working-directory: backend

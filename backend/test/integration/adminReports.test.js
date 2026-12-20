@@ -3,21 +3,21 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 
 const mongoose = require("mongoose");
-const User = require("../src/models/user.model.js");
-const Course = require("../src/models/course.model.js");
-const Enrollment = require("../src/models/enrollment.model.js");
-const Progress = require("../src/models/progress.model.js");
-const Assessment = require("../src/models/assessment.model.js");
-const AssessmentAttempt = require("../src/models/assessmentAttempt.model.js");
-const Certificate = require("../src/models/certificate.model.js");
-const authorizeRoles = require("../src/middleware/role.middleware.js");
+const User = require("../../src/models/user.model.js");
+const Course = require("../../src/models/course.model.js");
+const Enrollment = require("../../src/models/enrollment.model.js");
+const Progress = require("../../src/models/progress.model.js");
+const Assessment = require("../../src/models/assessment.model.js");
+const AssessmentAttempt = require("../../src/models/assessmentAttempt.model.js");
+const Certificate = require("../../src/models/certificate.model.js");
+const authorizeRoles = require("../../src/middleware/role.middleware.js");
 const {
     getCourseReport,
     getEnrollmentReport,
     getAssessmentReport,
     getCompletionReport,
     getTraineePerformance,
-} = require("../src/controllers/adminReports.controller.js");
+} = require("../../src/controllers/adminReports.controller.js");
 
 let databaseName;
 

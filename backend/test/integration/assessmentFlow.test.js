@@ -1,10 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const Assessment = require("../src/models/assessment.model.js");
-const AssessmentAttempt = require("../src/models/assessmentAttempt.model.js");
-const Enrollment = require("../src/models/enrollment.model.js");
-const { startAssessment, submitAssessment, getAssessmentAttemptResult } = require("../src/controllers/assessmentAttempt.controller.js");
-const { mongoose, connectDatabase, closeDatabase, response, createUser, createCourse } = require("./phase6c.helpers.js");
+const Assessment = require("../../src/models/assessment.model.js");
+const AssessmentAttempt = require("../../src/models/assessmentAttempt.model.js");
+const Enrollment = require("../../src/models/enrollment.model.js");
+const { startAssessment, submitAssessment, getAssessmentAttemptResult } = require("../../src/controllers/assessmentAttempt.controller.js");
+const { mongoose, connectDatabase, closeDatabase, response, createUser, createCourse } = require("../helpers/testDatabase.js");
 
 test.before(() => connectDatabase("Phase 6C assessment tests"));
 test.after(() => closeDatabase());

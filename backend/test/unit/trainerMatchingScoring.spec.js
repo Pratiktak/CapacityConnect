@@ -6,17 +6,17 @@ const {
     calculateWeightedScore,
     getMatchCategory,
     getTrainerMatches,
-} = require("../src/services/trainerMatching.service.js");
+} = require("../../src/services/trainerMatching.service.js");
 const TrainingRequirement =
-    require("../src/models/traningRequirement.model.js");
+    require("../../src/models/traningRequirement.model.js");
 const TrainerProfile =
-    require("../src/models/trainerProfile.model.js");
+    require("../../src/models/trainerProfile.model.js");
 const TrainerMatch =
-    require("../src/models/trainerMatch.model.js");
+    require("../../src/models/trainerMatch.model.js");
 const {
     DEFAULT_SCORING_WEIGHTS,
     mergeScoringWeights,
-} = require("../src/utils/scoringWeights.js");
+} = require("../../src/utils/scoringWeights.js");
 
 const currentDate = new Date("2026-06-01T00:00:00.000Z");
 const weights = { ...DEFAULT_SCORING_WEIGHTS };

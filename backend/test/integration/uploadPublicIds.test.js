@@ -1,8 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const cloudinary = require("../src/config/cloudinary.js");
-const { uploadAuthenticatedFile } = require("../src/utils/uploadToCloudinary.js");
-const { User, connectDatabase, closeDatabase, createUser } = require("./phase6c.helpers.js");
+const cloudinary = require("../../src/config/cloudinary.js");
+const { uploadAuthenticatedFile } = require("../../src/utils/uploadToCloudinary.js");
+const { User, connectDatabase, closeDatabase, createUser } = require("../helpers/testDatabase.js");
 
 test.before(() => connectDatabase("Phase 6C upload tests"));
 test.after(() => closeDatabase());

@@ -2,15 +2,15 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { validationResult } = require("express-validator");
 
-const Course = require("../src/models/course.model.js");
-const Enrollment = require("../src/models/enrollment.model.js");
-const CourseModule = require("../src/models/courseModule.model.js");
-const CourseTopic = require("../src/models/courseTopic.model.js");
-const LearningResource = require("../src/models/learningResource.model.js");
-const Assessment = require("../src/models/assessment.model.js");
-const Progress = require("../src/models/progress.model.js");
-const User = require("../src/models/user.model.js");
-const authorizeRoles = require("../src/middleware/role.middleware.js");
+const Course = require("../../src/models/course.model.js");
+const Enrollment = require("../../src/models/enrollment.model.js");
+const CourseModule = require("../../src/models/courseModule.model.js");
+const CourseTopic = require("../../src/models/courseTopic.model.js");
+const LearningResource = require("../../src/models/learningResource.model.js");
+const Assessment = require("../../src/models/assessment.model.js");
+const Progress = require("../../src/models/progress.model.js");
+const User = require("../../src/models/user.model.js");
+const authorizeRoles = require("../../src/middleware/role.middleware.js");
 const {
     getAdminCourses,
     getAdminCourseById,
@@ -18,13 +18,13 @@ const {
     archiveAdminCourse,
     getAdminEnrollments,
     getAdminEnrollmentById,
-} = require("../src/controllers/admin.controller.js");
+} = require("../../src/controllers/admin.controller.js");
 const {
     adminCourseListValidator,
     adminEnrollmentListValidator,
     adminCourseParamValidator,
     adminEnrollmentParamValidator,
-} = require("../src/validators/adminCourseEnrollment.validator.js");
+} = require("../../src/validators/adminCourseEnrollment.validator.js");
 
 const createResponse = () => ({
     statusCode: 200,

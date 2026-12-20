@@ -8,10 +8,10 @@ process.env.CLIENT_URL = "http://localhost:3000";
 
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
-const app = require("../src/app.js");
-const User = require("../src/models/user.model.js");
-const Course = require("../src/models/course.model.js");
-const CloudinaryCleanupTask = require("../src/models/cloudinaryCleanupTask.model.js");
+const app = require("../../src/app.js");
+const User = require("../../src/models/user.model.js");
+const Course = require("../../src/models/course.model.js");
+const CloudinaryCleanupTask = require("../../src/models/cloudinaryCleanupTask.model.js");
 
 let databaseName;
 let server;

@@ -27,7 +27,7 @@ Never put real credentials in `.env.example`. `backend/.gitignore` ignores `.env
 ```bash
 cd backend
 MONGO_TEST_URI='mongodb://127.0.0.1:27017/?directConnection=true' npm test
-MONGO_TEST_REPLSET_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true' node --test test/credentialOperationTransactions.test.js
+MONGO_TEST_REPLSET_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true' node --test test/integration/credentialOperationTransactions.test.js
 ```
 
 Replica-set and fail-point tests require MongoDB started with `--setParameter enableTestCommands=1`. MongoDB 5.0+ also requires AVX. Tests enforce localhost-only URIs and use unique databases.

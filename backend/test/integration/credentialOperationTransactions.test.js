@@ -8,11 +8,11 @@ const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const mongoose = require("mongoose");
 
-const TrainerProfile = require("../src/models/trainerProfile.model.js");
+const TrainerProfile = require("../../src/models/trainerProfile.model.js");
 const CloudinaryCleanupTask =
-    require("../src/models/cloudinaryCleanupTask.model.js");
+    require("../../src/models/cloudinaryCleanupTask.model.js");
 const CredentialOperationResult =
-    require("../src/models/credentialOperationResult.model.js");
+    require("../../src/models/credentialOperationResult.model.js");
 const {
     createCredentialOperation,
     renewCredentialOperationLease,
@@ -21,7 +21,7 @@ const {
     commitCredentialOperation,
     claimCredentialOperationCleanup,
     recoverExpiredCredentialOperations,
-} = require("../src/services/credentialOperation.service.js");
+} = require("../../src/services/credentialOperation.service.js");
 
 const TEST_DATABASE_PREFIX = "capacity_connect_stage2_test_";
 const wait = (milliseconds) =>

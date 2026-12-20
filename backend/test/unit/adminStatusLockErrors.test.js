@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { isInfrastructureError } = require("../src/services/adminStatusLock.service.js");
+const { isInfrastructureError } = require("../../src/services/adminStatusLock.service.js");
 
 test("classifies Mongoose buffering timeout as infrastructure failure", () => {
     assert.equal(isInfrastructureError({

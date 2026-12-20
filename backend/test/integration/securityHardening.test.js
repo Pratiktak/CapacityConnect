@@ -3,26 +3,26 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 
 const mongoose = require("mongoose");
-const User = require("../src/models/user.model.js");
-const Course = require("../src/models/course.model.js");
-const Enrollment = require("../src/models/enrollment.model.js");
-const CourseModule = require("../src/models/courseModule.model.js");
-const CourseTopic = require("../src/models/courseTopic.model.js");
-const LearningResource = require("../src/models/learningResource.model.js");
-const authRouter = require("../src/routes/auth.route.js");
-const { resetPasswordLimiter } = require("../src/middleware/authRateLimit.middleware.js");
-const { resetPassword } = require("../src/controllers/auth.controller.js");
-const { cookieSecurityOptions } = require("../src/utils/token.js");
-const { parseClientOrigins, createCorsOrigin } = require("../src/app.js");
+const User = require("../../src/models/user.model.js");
+const Course = require("../../src/models/course.model.js");
+const Enrollment = require("../../src/models/enrollment.model.js");
+const CourseModule = require("../../src/models/courseModule.model.js");
+const CourseTopic = require("../../src/models/courseTopic.model.js");
+const LearningResource = require("../../src/models/learningResource.model.js");
+const authRouter = require("../../src/routes/auth.route.js");
+const { resetPasswordLimiter } = require("../../src/middleware/authRateLimit.middleware.js");
+const { resetPassword } = require("../../src/controllers/auth.controller.js");
+const { cookieSecurityOptions } = require("../../src/utils/token.js");
+const { parseClientOrigins, createCorsOrigin } = require("../../src/app.js");
 const {
     MIME_EXTENSION_ALLOWLIST,
     validateFile,
     configuredFileSize,
     isFileWithinLimit,
-} = require("../src/middleware/upload.middleware.js");
-const cloudinary = require("../src/config/cloudinary.js");
-const { createLearningResource } = require("../src/controllers/learningResource.controller.js");
-const { getAdminDashboard } = require("../src/controllers/adminDashboard.controller.js");
+} = require("../../src/middleware/upload.middleware.js");
+const cloudinary = require("../../src/config/cloudinary.js");
+const { createLearningResource } = require("../../src/controllers/learningResource.controller.js");
+const { getAdminDashboard } = require("../../src/controllers/adminDashboard.controller.js");
 
 let databaseName;
 

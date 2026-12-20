@@ -3,10 +3,10 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 
 const mongoose = require("mongoose");
-const cloudinary = require("../src/config/cloudinary.js");
-const CloudinaryCleanupTask = require("../src/models/cloudinaryCleanupTask.model.js");
-const { uploadFile } = require("../src/utils/uploadToCloudinary.js");
-const { processOneCleanupTask } = require("../src/services/cloudinaryCleanup.service.js");
+const cloudinary = require("../../src/config/cloudinary.js");
+const CloudinaryCleanupTask = require("../../src/models/cloudinaryCleanupTask.model.js");
+const { uploadFile } = require("../../src/utils/uploadToCloudinary.js");
+const { processOneCleanupTask } = require("../../src/services/cloudinaryCleanup.service.js");
 
 let databaseName;
 

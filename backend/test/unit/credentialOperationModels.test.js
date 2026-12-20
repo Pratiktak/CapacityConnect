@@ -3,17 +3,17 @@ const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 
 const TrainerProfile =
-    require("../src/models/trainerProfile.model.js");
+    require("../../src/models/trainerProfile.model.js");
 const CloudinaryCleanupTask =
-    require("../src/models/cloudinaryCleanupTask.model.js");
+    require("../../src/models/cloudinaryCleanupTask.model.js");
 const CredentialOperationResult =
-    require("../src/models/credentialOperationResult.model.js");
+    require("../../src/models/credentialOperationResult.model.js");
 const {
     MAX_ACTIVE_OPERATIONS,
     OPERATION_LEASE_MS,
     MAX_TRANSACTION_ATTEMPTS,
     deriveCredentialPublicId,
-} = require("../src/services/credentialOperation.service.js");
+} = require("../../src/services/credentialOperation.service.js");
 
 test("trainer profile defines active credential operation reservations", () => {
     const activeOperationCount =

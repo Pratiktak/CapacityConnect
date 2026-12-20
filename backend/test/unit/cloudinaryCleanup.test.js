@@ -7,12 +7,12 @@ const {
     isStaleUnarmedEligible,
     startCloudinaryCleanupWorker,
     stopCloudinaryCleanupWorker,
-} = require("../src/services/cloudinaryCleanup.service.js");
+} = require("../../src/services/cloudinaryCleanup.service.js");
 const CloudinaryCleanupTask =
-    require("../src/models/cloudinaryCleanupTask.model.js");
+    require("../../src/models/cloudinaryCleanupTask.model.js");
 const {
     generateAuthenticatedPublicId,
-} = require("../src/utils/uploadToCloudinary.js");
+} = require("../../src/utils/uploadToCloudinary.js");
 
 test("authenticated public IDs include UUID and sanitized filename", () => {
     const first = generateAuthenticatedPublicId("My Credential.pdf");

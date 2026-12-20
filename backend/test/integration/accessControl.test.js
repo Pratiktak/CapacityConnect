@@ -1,24 +1,24 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
-const CourseModule = require("../src/models/courseModule.model.js");
-const CourseTopic = require("../src/models/courseTopic.model.js");
-const Assessment = require("../src/models/assessment.model.js");
-const AssessmentAttempt = require("../src/models/assessmentAttempt.model.js");
-const Enrollment = require("../src/models/enrollment.model.js");
-const Certificate = require("../src/models/certificate.model.js");
-const Notification = require("../src/models/notification.model.js");
-const authorizeRoles = require("../src/middleware/role.middleware.js");
-const { updateTrainerCourse } = require("../src/controllers/course.controller.js");
-const { updateTrainerModule } = require("../src/controllers/courseModule.controller.js");
-const { updateTrainerTopic } = require("../src/controllers/courseTopic.controller.js");
-const { updateTrainerResource } = require("../src/controllers/learningResource.controller.js");
-const { updateTrainerAssessment } = require("../src/controllers/assessment.controller.js");
-const { cancelEnrollment } = require("../src/controllers/enrollment.controller.js");
-const { getAssessmentAttemptResult } = require("../src/controllers/assessmentAttempt.controller.js");
-const { downloadCertificate } = require("../src/controllers/certificate.controller.js");
-const { deleteNotification } = require("../src/controllers/notification.controller.js");
-const { connectDatabase, closeDatabase, response, createUser, createCourse } = require("./phase6c.helpers.js");
+const CourseModule = require("../../src/models/courseModule.model.js");
+const CourseTopic = require("../../src/models/courseTopic.model.js");
+const Assessment = require("../../src/models/assessment.model.js");
+const AssessmentAttempt = require("../../src/models/assessmentAttempt.model.js");
+const Enrollment = require("../../src/models/enrollment.model.js");
+const Certificate = require("../../src/models/certificate.model.js");
+const Notification = require("../../src/models/notification.model.js");
+const authorizeRoles = require("../../src/middleware/role.middleware.js");
+const { updateTrainerCourse } = require("../../src/controllers/course.controller.js");
+const { updateTrainerModule } = require("../../src/controllers/courseModule.controller.js");
+const { updateTrainerTopic } = require("../../src/controllers/courseTopic.controller.js");
+const { updateTrainerResource } = require("../../src/controllers/learningResource.controller.js");
+const { updateTrainerAssessment } = require("../../src/controllers/assessment.controller.js");
+const { cancelEnrollment } = require("../../src/controllers/enrollment.controller.js");
+const { getAssessmentAttemptResult } = require("../../src/controllers/assessmentAttempt.controller.js");
+const { downloadCertificate } = require("../../src/controllers/certificate.controller.js");
+const { deleteNotification } = require("../../src/controllers/notification.controller.js");
+const { connectDatabase, closeDatabase, response, createUser, createCourse } = require("../helpers/testDatabase.js");
 
 test.before(() => connectDatabase("Phase 6C RBAC tests"));
 test.after(() => closeDatabase());
@@ -43,7 +43,7 @@ test("trainee/trainer are denied admin routes and trainers cannot edit another t
     const course = await createCourse(owner);
     const module = await CourseModule.create({ course: course._id, title: "Module", order: 1 });
     const topic = await CourseTopic.create({ module: module._id, title: "Topic", order: 1 });
-    const resource = await require("../src/models/learningResource.model.js").create({
+    const resource = await require("../../src/models/learningResource.model.js").create({
         topic: topic._id, uploadedBy: owner._id, title: "Resource", resourceType: "pdf",
     });
     const assessment = await Assessment.create({

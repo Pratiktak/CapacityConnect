@@ -4,23 +4,23 @@ const crypto = require("node:crypto");
 const { validationResult } = require("express-validator");
 
 const mongoose = require("mongoose");
-const User = require("../src/models/user.model.js");
-const Course = require("../src/models/course.model.js");
-const Certificate = require("../src/models/certificate.model.js");
-const Announcement = require("../src/models/announcement.model.js");
-const Achievement = require("../src/models/achievement.model.js");
-const announcementRouter = require("../src/routes/announcement.route.js");
+const User = require("../../src/models/user.model.js");
+const Course = require("../../src/models/course.model.js");
+const Certificate = require("../../src/models/certificate.model.js");
+const Announcement = require("../../src/models/announcement.model.js");
+const Achievement = require("../../src/models/achievement.model.js");
+const announcementRouter = require("../../src/routes/announcement.route.js");
 const {
     getAnnouncementById,
     updateAnnouncement,
-} = require("../src/controllers/announcement.controller.js");
+} = require("../../src/controllers/announcement.controller.js");
 const {
     getAchievements,
     getAchievementById,
-} = require("../src/controllers/achievement.controller.js");
-const { publicHome } = require("../src/controllers/publicHome.controller.js");
-const authorizeRoles = require("../src/middleware/role.middleware.js");
-const { achievementCreateValidator } = require("../src/validators/achievement.validator.js");
+} = require("../../src/controllers/achievement.controller.js");
+const { publicHome } = require("../../src/controllers/publicHome.controller.js");
+const authorizeRoles = require("../../src/middleware/role.middleware.js");
+const { achievementCreateValidator } = require("../../src/validators/achievement.validator.js");
 
 let databaseName;
 

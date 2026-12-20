@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const {
     MAX_TRANSACTION_ATTEMPTS,
     runTransaction,
-} = require("../src/services/credentialOperation.service.js");
+} = require("../../src/services/credentialOperation.service.js");
 
 const makeLabeledError = (label, message = label) => {
     const error = new Error(message);

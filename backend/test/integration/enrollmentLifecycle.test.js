@@ -1,9 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const Enrollment = require("../src/models/enrollment.model.js");
-const { requestEnrollment, cancelEnrollment } = require("../src/controllers/enrollment.controller.js");
-const { updateEnrollmentStatus } = require("../src/controllers/admin.controller.js");
-const { mongoose, connectDatabase, closeDatabase, response, createUser, createCourse } = require("./phase6c.helpers.js");
+const Enrollment = require("../../src/models/enrollment.model.js");
+const { requestEnrollment, cancelEnrollment } = require("../../src/controllers/enrollment.controller.js");
+const { updateEnrollmentStatus } = require("../../src/controllers/admin.controller.js");
+const { mongoose, connectDatabase, closeDatabase, response, createUser, createCourse } = require("../helpers/testDatabase.js");
 
 test.before(() => connectDatabase("Phase 6C enrollment tests"));
 test.after(() => closeDatabase());

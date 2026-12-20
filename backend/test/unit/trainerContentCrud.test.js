@@ -1,27 +1,27 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const trainerRouter = require("../src/routes/trainer.route.js");
-const Course = require("../src/models/course.model.js");
-const CourseModule = require("../src/models/courseModule.model.js");
-const CourseTopic = require("../src/models/courseTopic.model.js");
-const LearningResource = require("../src/models/learningResource.model.js");
-const Assessment = require("../src/models/assessment.model.js");
-const AssessmentAttempt = require("../src/models/assessmentAttempt.model.js");
-const Progress = require("../src/models/progress.model.js");
-const Enrollment = require("../src/models/enrollment.model.js");
-const Certificate = require("../src/models/certificate.model.js");
+const trainerRouter = require("../../src/routes/trainer.route.js");
+const Course = require("../../src/models/course.model.js");
+const CourseModule = require("../../src/models/courseModule.model.js");
+const CourseTopic = require("../../src/models/courseTopic.model.js");
+const LearningResource = require("../../src/models/learningResource.model.js");
+const Assessment = require("../../src/models/assessment.model.js");
+const AssessmentAttempt = require("../../src/models/assessmentAttempt.model.js");
+const Progress = require("../../src/models/progress.model.js");
+const Enrollment = require("../../src/models/enrollment.model.js");
+const Certificate = require("../../src/models/certificate.model.js");
 
 const { updateTrainerCourse, deleteTrainerCourse } =
-    require("../src/controllers/course.controller.js");
+    require("../../src/controllers/course.controller.js");
 const { updateTrainerModule, deleteTrainerModule, reorderTrainerModule, unpublishTrainerModule } =
-    require("../src/controllers/courseModule.controller.js");
+    require("../../src/controllers/courseModule.controller.js");
 const { updateTrainerTopic, deleteTrainerTopic, reorderTrainerTopic, unpublishTrainerTopic } =
-    require("../src/controllers/courseTopic.controller.js");
+    require("../../src/controllers/courseTopic.controller.js");
 const { updateTrainerResource, deleteTrainerResource } =
-    require("../src/controllers/learningResource.controller.js");
+    require("../../src/controllers/learningResource.controller.js");
 const { updateTrainerAssessment, deleteTrainerAssessment, unpublishTrainerAssessment, archiveTrainerAssessment } =
-    require("../src/controllers/assessment.controller.js");
+    require("../../src/controllers/assessment.controller.js");
 
 const createResponse = () => ({
     statusCode: 200,
