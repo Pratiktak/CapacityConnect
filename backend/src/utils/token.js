@@ -1,5 +1,16 @@
 const jwt = require("jsonwebtoken");
 
+const configuredSecure = () => {
+  if (process.env.COOKIE_SECURE === "true") return true;
+  if (process.env.COOKIE_SECURE === "false") return false;
+  return process.env.NODE_ENV === "production";
+};
+
+const cookieSecurityOptions = () => ({
+  secure: configuredSecure(),
+  sameSite: process.env.COOKIE_SAME_SITE || "strict",
+});
+
 // Generate JWT token
 const generateToken = (userId, res, tokenVersion = 0) => {
   const expiresIn = process.env.JWT_EXPIRES_IN || "7d";
@@ -27,8 +38,7 @@ const generateToken = (userId, res, tokenVersion = 0) => {
     maxAge,
     httpOnly: true, // this token not accessable by js
     // it is http only this prevents an attack called xss(cross-site scripting attacks)
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict", // this prevents this attack
+    ...cookieSecurityOptions(),
     path: "/",
   });
 
@@ -43,4 +53,5 @@ const verifyToken = (token) => {
 module.exports = {
   generateToken,
   verifyToken,
+  cookieSecurityOptions,
 };

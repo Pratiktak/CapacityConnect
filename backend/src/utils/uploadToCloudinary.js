@@ -3,6 +3,19 @@ const cloudinary = require("../config/cloudinary.js");
 const { randomUUID } = require("node:crypto");
 const path = require("node:path");
 const sanitizeFileName = require("./sanitizeFileName.js");
+const { summarizeCloudinaryError } = require("./cloudinaryErrorSummary.js");
+
+const wrapCloudinaryUploadError = (providerError, operation = "upload") => {
+    const error = new Error("Cloudinary upload failed");
+    error.name = "CloudinaryUploadError";
+    error.providerError = providerError;
+    error.cloudinaryOperation = operation;
+    const providerStatus = Number(providerError?.http_code);
+    error.statusCode = providerStatus >= 400 && providerStatus < 500
+        ? providerStatus
+        : 502;
+    return error;
+};
 
 const generateAuthenticatedPublicId = (originalFileName) => {
     const sanitizedName = sanitizeFileName(originalFileName);
@@ -37,8 +50,8 @@ const uploadFile = (
             options,
             (error, result) => {
                 if (error) {
-                    console.error("Cloudinary error details:", error);
-                    return reject(error);
+                    console.error(summarizeCloudinaryError(error, "upload"));
+                    return reject(wrapCloudinaryUploadError(error, "upload"));
                 }
 
                 resolve(result);
@@ -78,8 +91,8 @@ const uploadAuthenticatedFile = (
             options,
             (error, result) => {
                 if (error) {
-                    console.error("Authenticated Cloudinary error details:", error);
-                    return reject(error);
+                    console.error(summarizeCloudinaryError(error, "upload"));
+                    return reject(wrapCloudinaryUploadError(error, "upload"));
                 }
                 resolve(result);
             }
@@ -129,4 +142,6 @@ module.exports = {
     deleteAuthenticatedFile,
     deleteLearningResourceFile,
     generateAuthenticatedPublicId,
+    isCloudinaryUploadError: (error) => error?.name === "CloudinaryUploadError",
+    getCloudinaryProviderError: (error) => error?.providerError,
 };

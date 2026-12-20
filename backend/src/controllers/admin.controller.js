@@ -286,7 +286,7 @@ const updateUserStatus = async (req, res) => {
                             accountStatus: activeTarget.accountStatus,
                         },
                         { $set: { accountStatus } },
-                        { new: true, session }
+                        { returnDocument: "after", session }
                     ).select(publicUserFields);
 
                     if (!updatedUser) {
@@ -319,7 +319,7 @@ const updateUserStatus = async (req, res) => {
                         updatedUser = await User.findOneAndUpdate(
                             { _id: activeTarget._id, accountStatus: activeTarget.accountStatus },
                             { $set: { accountStatus } },
-                            { new: true }
+                            { returnDocument: "after" }
                         ).select(publicUserFields);
                         if (!updatedUser) conflictMessage = "Account status changed concurrently";
                     }

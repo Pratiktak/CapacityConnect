@@ -5,6 +5,7 @@ const {
     deleteAuthenticatedFile,
     deleteLearningResourceFile,
 } = require("../utils/uploadToCloudinary.js");
+const { summarizeCloudinaryError } = require("../utils/cloudinaryErrorSummary.js");
 
 const SAFE_ERROR_MAX_LENGTH = 1000;
 const GRACE_PERIOD_MS = 5 * 60 * 1000;
@@ -354,7 +355,7 @@ const processOneCleanupTask = async ({
                     armed: true,
                     processingLockedUntil: null,
                     leaseToken: null,
-                    lastError: safeErrorDescription(error),
+                    lastError: summarizeCloudinaryError(error, "cleanup"),
                     nextRetryAt: new Date(Date.now() + delaySeconds * 1000),
                 },
             }
@@ -405,7 +406,7 @@ const startCloudinaryCleanupWorker = ({
         try {
             await processCleanupTasks({ limit });
         } catch (error) {
-            console.error("Cloudinary cleanup worker failed:", safeErrorDescription(error));
+            console.error(summarizeCloudinaryError(error, "cleanup"));
         } finally {
             workerRunInProgress = false;
         }

@@ -117,7 +117,7 @@ const calculateCourseCompletion = async (courseId, traineeId) => {
             },
         },
         {
-            new: true,
+            returnDocument: "after",
             upsert: true,
             setDefaultsOnInsert: true,
         }

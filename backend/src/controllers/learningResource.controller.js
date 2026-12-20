@@ -3,7 +3,11 @@ const Course = require("../models/course.model.js");
 const CourseModule = require("../models/courseModule.model.js");
 const CourseTopic = require("../models/courseTopic.model.js");
 const LearningResource = require("../models/learningResource.model.js");
-const { uploadFile } = require("../utils/uploadToCloudinary.js");
+const {
+    uploadFile,
+    isCloudinaryUploadError,
+} = require("../utils/uploadToCloudinary.js");
+const { summarizeCloudinaryError } = require("../utils/cloudinaryErrorSummary.js");
 const Progress = require("../models/progress.model.js");
 const { createCleanupTask, processOneCleanupTask } =
     require("../services/cloudinaryCleanup.service.js");
@@ -172,6 +176,13 @@ const createLearningResource = async (req, res) => {
         });
 
     } catch (error) {
+        if (isCloudinaryUploadError(error)) {
+            console.error(summarizeCloudinaryError(error, "learning-resource-upload"));
+            return res.status(error.statusCode || 502).json({
+                success: false,
+                message: "Learning resource file upload failed",
+            });
+        }
         console.error("Create learning resource error:", error);
 
         if (error.name === "ValidationError") {

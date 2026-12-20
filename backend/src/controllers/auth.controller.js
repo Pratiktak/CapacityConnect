@@ -6,7 +6,7 @@ const TrainerProfile = require("../models/trainerProfile.model.js");
 const TraineeProfile = require("../models/traineeProfile.model.js");
 
 const { hashPassword, comparePassword } = require("../utils/password.js");
-const { generateToken } = require("../utils/token.js");
+const { generateToken, cookieSecurityOptions } = require("../utils/token.js");
 const generateEmailVerificationToken = require("../utils/emailVerification.js");
 const sendEmail = require("../utils/email.js");
 const normalizeEmail = require("../utils/normalizeEmail.js");
@@ -14,6 +14,7 @@ const normalizeEmail = require("../utils/normalizeEmail.js");
 async function registerUser(req, res) {
     const session = await mongoose.startSession();
 
+    let verificationLink;
     try {
         const { fullName, email, password, role } = req.body;
 
@@ -66,7 +67,7 @@ async function registerUser(req, res) {
         });
 
         // Transaction is committed before sending email
-        const verificationLink =
+        verificationLink =
             `${process.env.CLIENT_URL}/verify-email?token=${verificationToken}`;
 
         try {
@@ -154,6 +155,7 @@ async function resendVerificationEmail(req, res) {
     };
 
     let user;
+    let verificationLink;
     try {
         user = await User.findOne({
             email: normalizeEmail(email),
@@ -180,7 +182,7 @@ async function resendVerificationEmail(req, res) {
 
         await user.save();
 
-        const verificationLink =
+        verificationLink =
             `${process.env.CLIENT_URL}/verify-email?token=${verificationToken}`;
     } catch (error) {
         console.error("Resend verification token update failed");
@@ -342,8 +344,7 @@ async function logoutUser(req, res) {
         res.cookie("token", "", {
             maxAge: 0,
             httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "strict",
+            ...cookieSecurityOptions(),
             path: "/",
         });
 
@@ -381,6 +382,7 @@ async function forgotPassword(req, res) {
         "If an account exists with this email, a password reset link will be sent.";
     const email = normalizeEmail(req.body.email);
     let user;
+    let resetLink;
 
     try {
         user = await User.findOne({ email });
@@ -414,7 +416,7 @@ async function forgotPassword(req, res) {
 
         await user.save();
 
-        const resetLink =
+        resetLink =
             `${process.env.CLIENT_URL}/reset-password?token=${resetToken}`;
     } catch (error) {
         console.error("Forgot-password token update failed");

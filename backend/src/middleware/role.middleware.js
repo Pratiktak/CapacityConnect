@@ -1,5 +1,5 @@
 const authorizeRoles = (...allowedRoles) => {
-    return (req, res, next) => {
+    const middleware = (req, res, next) => {
         // Ensure protect middleware has authenticated the user
         if (!req.user) {
             return res.status(401).json({
@@ -18,6 +18,10 @@ const authorizeRoles = (...allowedRoles) => {
 
         next();
     };
+
+    middleware.allowedRoles = [...allowedRoles];
+    middleware.displayName = `authorizeRoles(${allowedRoles.join(",")})`;
+    return middleware;
 };
 
 module.exports = authorizeRoles;

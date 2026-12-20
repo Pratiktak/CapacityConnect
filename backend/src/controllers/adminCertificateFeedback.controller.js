@@ -78,7 +78,7 @@ const revokeCertificate = async (req, res) => {
                 },
                 $currentDate: { revokedAt: true },
             },
-            { new: true }
+            { returnDocument: "after" }
         ).select("-certificateUrl -publicId");
 
         if (!certificate) {

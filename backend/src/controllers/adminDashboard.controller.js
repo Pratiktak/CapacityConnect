@@ -77,14 +77,14 @@ const getAdminDashboard = async (req, res) => {
 
         // 5. Fetch the 5 most recently registered users
         const recentUsers = await User.find()
-            .select("fullName email role approvalStatus createdAt")
+            .select("fullName role approvalStatus createdAt")
             .sort({ createdAt: -1 })
             .limit(5);
 
         // 6. Fetch the 5 most recently created courses
         const recentCourses = await Course.find()
             .select("title description status trainer createdAt")
-            .populate("trainer", "fullName email")
+            .populate("trainer", "fullName")
             .sort({ createdAt: -1 })
             .limit(5);
 
@@ -92,7 +92,7 @@ const getAdminDashboard = async (req, res) => {
         const recentEnrollments = await Enrollment.find()
             .select("course trainee status enrolledAt completedAt")
             .populate("course", "title")
-            .populate("trainee", "fullName email")
+            .populate("trainee", "fullName")
             .sort({ createdAt: -1 })
             .limit(5);
 

@@ -8,6 +8,8 @@ const User = require("../models/user.model.js");
 const { getAuthenticatedDocumentUrl } = require("../utils/uploadToCloudinary.js");
 const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
 const { notifyBestEffort } = require("../services/notification.service.js");
+const { isCloudinaryUploadError } = require("../utils/uploadToCloudinary.js");
+const { summarizeCloudinaryError } = require("../utils/cloudinaryErrorSummary.js");
 
 const {
     generateCertificateId,
@@ -150,6 +152,13 @@ const generateCertificate = async (req, res) => {
         });
 
     } catch (error) {
+        if (isCloudinaryUploadError(error)) {
+            console.error(summarizeCloudinaryError(error, "certificate-upload"));
+            return res.status(error.statusCode || 502).json({
+                success: false,
+                message: "Certificate file upload failed",
+            });
+        }
         console.error("Generate certificate error:", error);
 
         if (error.code === 11000) {

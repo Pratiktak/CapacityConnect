@@ -207,20 +207,10 @@ router.get("/skills/:skillId", protectRoute, authorizeRoles("admin"), skillIdVal
 router.put("/skills/:skillId", protectRoute, authorizeRoles("admin"), skillIdValidator, masterUpdateValidator, validate, updateSkill);
 router.delete("/skills/:skillId", protectRoute, authorizeRoles("admin"), skillIdValidator, validate, deleteSkill);
 
-// Temporary route for testing admin authorization
-router.get("/test", protectRoute, authorizeRoles("admin"),
-    (req, res) => {
-        res.status(200).json({
-            success: true,
-            message: "Welcome Admin! Access granted.",
-        });
-    }
-);
-
 // Get all pending trainers
 router.get("/pending-trainers", protectRoute, authorizeRoles("admin"), getPendingTrainers);
 // Update trainer approval
-router.patch("/trainers/:trainerId/approval", protectRoute, authorizeRoles("admin"), updateTrainerApproval);
+router.patch("/trainers/:trainerId/approval", protectRoute, authorizeRoles("admin"), param("trainerId").isMongoId(), validate, updateTrainerApproval);
 // Get complete trainer profile
 router.get("/trainers/:trainerId/profile", protectRoute, authorizeRoles("admin"), param("trainerId").isMongoId().withMessage("Invalid trainer ID"), validate, getTrainerProfile);
 // Get all trainers 
@@ -241,9 +231,9 @@ router.patch("/courses/:courseId/unpublish", protectRoute, authorizeRoles("admin
 router.patch("/courses/:courseId/archive", protectRoute, authorizeRoles("admin"), adminCourseParamValidator, validate, archiveAdminCourse);
 
 // Approve or reject a submitted course
-router.patch("/courses/:courseId/approval", protectRoute, authorizeRoles("admin"), updateCourseApproval);
+router.patch("/courses/:courseId/approval", protectRoute, authorizeRoles("admin"), param("courseId").isMongoId(), validate, updateCourseApproval);
 // Publish an approved course
-router.patch("/courses/:courseId/publish", protectRoute, authorizeRoles("admin"), publishCourse);
+router.patch("/courses/:courseId/publish", protectRoute, authorizeRoles("admin"), param("courseId").isMongoId(), validate, publishCourse);
 
 // Get all pending enrollments
 router.get("/enrollments/pending", protectRoute, authorizeRoles("admin"), getPendingEnrollments);
@@ -259,7 +249,7 @@ router.post("/training-requirements", protectRoute, authorizeRoles("admin"), tra
 // Get all training requirements
 router.get("/training-requirements", protectRoute, authorizeRoles("admin"), getAllTrainingRequirements);
 // Get a single training requirement
-router.get("/training-requirements/:requirementId", protectRoute, authorizeRoles("admin"), getTrainingRequirementById);
+router.get("/training-requirements/:requirementId", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), validate, getTrainingRequirementById);
 // Update training requirement by Id
 router.patch("/training-requirements/:requirementId", protectRoute, authorizeRoles("admin"), updateTrainingRequirementValidator, validate, updateTrainingRequirement);
 router.patch(
@@ -272,14 +262,14 @@ router.patch(
 );
 
 // Get trainers matching traning-requirements
-router.get("/training-requirements/:requirementId/matches", protectRoute, authorizeRoles("admin"), getTrainerMatchesController);
+router.get("/training-requirements/:requirementId/matches", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), validate, getTrainerMatchesController);
 // Get saved trainer matches for a training requirement
-router.get("/training-requirements/:requirementId/saved-matches", protectRoute, authorizeRoles("admin"), getSavedTrainerMatches);
+router.get("/training-requirements/:requirementId/saved-matches", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), validate, getSavedTrainerMatches);
 
 // Shortlist or reject a trainer
-router.patch("/training-requirements/:requirementId/matches/:trainerId/status", protectRoute, authorizeRoles("admin"), updateTrainerMatchStatus);
+router.patch("/training-requirements/:requirementId/matches/:trainerId/status", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), param("trainerId").isMongoId(), validate, updateTrainerMatchStatus);
 // Select and assign a trainer
-router.patch("/training-requirements/:requirementId/matches/:trainerId/select", protectRoute, authorizeRoles("admin"), selectTrainer);
+router.patch("/training-requirements/:requirementId/matches/:trainerId/select", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), param("trainerId").isMongoId(), validate, selectTrainer);
 
 // Get dashboard summary for the admin
 router.get("/dashboard", protectRoute, authorizeRoles("admin"), getAdminDashboard);

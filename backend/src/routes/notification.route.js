@@ -21,7 +21,7 @@ router.get("/unread-count", protectRoute, getUnreadNotificationCount);
 // Mark all notifications as read
 router.patch("/read-all", protectRoute, markAllNotificationsAsRead);
 // Mark one notification as read
-router.patch("/:notificationId/read", protectRoute, markNotificationAsRead);
+router.patch("/:notificationId/read", protectRoute, param("notificationId").isMongoId().withMessage("Invalid notification ID"), validate, markNotificationAsRead);
 // Delete one notification owned by the authenticated user
 router.delete(
     "/:notificationId",

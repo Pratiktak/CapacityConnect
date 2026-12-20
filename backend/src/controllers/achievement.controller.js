@@ -115,7 +115,7 @@ const archiveAchievement = async (req, res) => {
     try {
         const { achievementId } = req.params;
         if (!mongoose.Types.ObjectId.isValid(achievementId)) return res.status(400).json({ success: false, message: "Invalid achievement ID" });
-        const achievement = await Achievement.findOneAndUpdate({ _id: achievementId, status: { $ne: "archived" } }, { $set: { status: "archived" } }, { new: true });
+        const achievement = await Achievement.findOneAndUpdate({ _id: achievementId, status: { $ne: "archived" } }, { $set: { status: "archived" } }, { returnDocument: "after" });
         if (!achievement) return res.status(404).json({ success: false, message: "Achievement not found or already archived" });
         return res.status(200).json({ success: true, message: "Achievement archived successfully", data: achievement });
     } catch (error) {

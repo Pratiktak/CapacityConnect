@@ -48,8 +48,8 @@ router.post("/", protectRoute, authorizeRoles("admin"), announcementCreate, vali
 router.get("/:announcementId", protectRoute, announcementParam, validate, getAnnouncementById);
 router.patch("/:announcementId", protectRoute, authorizeRoles("admin"), announcementUpdate, validate, updateAnnouncement);
 // Publish announcement (Admin only)
-router.patch("/:announcementId/publish", protectRoute, authorizeRoles("admin"), publishAnnouncement);
+router.patch("/:announcementId/publish", protectRoute, authorizeRoles("admin"), announcementParam, validate, publishAnnouncement);
 // Archive announcement (Admin only)
-router.patch("/:announcementId/archive", protectRoute, authorizeRoles("admin"), archiveAnnouncement);
+router.patch("/:announcementId/archive", protectRoute, authorizeRoles("admin"), announcementParam, validate, archiveAnnouncement);
 
 module.exports = router;

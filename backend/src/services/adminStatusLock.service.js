@@ -63,7 +63,7 @@ const acquireAdminStatusLock = async ({ attempts = 8, retryDelayMs = 50 } = {}) 
                 },
                 {
                     upsert: true,
-                    new: true,
+                    returnDocument: "after",
                     setDefaultsOnInsert: true,
                 }
             );
@@ -104,7 +104,7 @@ const fenceAdminStatusLock = async (lock, session) => {
             expiresAt: { $gt: new Date() },
         },
         { $set: { expiresAt: new Date(Date.now() + LOCK_LEASE_MS) } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (session && typeof query.session === "function") {
         query.session(session);

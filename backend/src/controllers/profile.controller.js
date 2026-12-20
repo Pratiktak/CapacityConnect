@@ -9,7 +9,9 @@ const {
     getAuthenticatedDocumentUrl,
     deleteAuthenticatedFile,
     generateAuthenticatedPublicId,
+    isCloudinaryUploadError,
 } = require("../utils/uploadToCloudinary.js");
+const { summarizeCloudinaryError } = require("../utils/cloudinaryErrorSummary.js");
 const CloudinaryCleanupTask = require("../models/cloudinaryCleanupTask.model.js");
 const {
     createCleanupTask,
@@ -55,7 +57,7 @@ const updateTrainerProfile = async (req, res) => {
     const profile = await TrainerProfile.findOneAndUpdate(
         { userId: req.user._id },
         { $set: update },
-        { new: true, runValidators: true }
+        { returnDocument: "after", runValidators: true }
     );
 
     if (!profile) {
@@ -167,7 +169,7 @@ const updateTraineeProfile = async (req, res) => {
     const profile = await TraineeProfile.findOneAndUpdate(
         { userId: req.user._id },
         { $set: profileUpdate },
-        { new: true, runValidators: true }
+        { returnDocument: "after", runValidators: true }
     );
 
     if (!profile) {
@@ -513,6 +515,13 @@ const uploadTrainerDocument = async (req, res) => {
         if (compensationTask) {
             await armCleanupTask(compensationTask._id);
         }
+        if (isCloudinaryUploadError(error)) {
+            console.error(summarizeCloudinaryError(error, "credential-upload"));
+            return res.status(error.statusCode || 502).json({
+                success: false,
+                message: "Credential file upload failed",
+            });
+        }
         console.error("Trainer credential upload failed");
         return res.status(500).json({
             success: false,
@@ -783,6 +792,13 @@ const replaceTrainerDocument = async (req, res) => {
         await markProfileSaveInProgress(compensationTask._id);
     } catch (error) {
         await armCleanupTask(compensationTask._id);
+        if (isCloudinaryUploadError(error)) {
+            console.error(summarizeCloudinaryError(error, "credential-replacement"));
+            return res.status(error.statusCode || 502).json({
+                success: false,
+                message: "Credential replacement upload failed",
+            });
+        }
         console.error("Credential replacement upload failed");
         return res.status(500).json({
             success: false,

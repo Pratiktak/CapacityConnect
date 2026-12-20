@@ -154,7 +154,7 @@ router.post("/assigned-requirements/:requirementId/courses", protectRoute, autho
 // Get courses created by the logged-in trainer
 router.get("/my-courses", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, getMyCourses);
 // Submit a course for admin approval
-router.patch("/my-courses/:courseId/submit", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, submitCourse);
+router.patch("/my-courses/:courseId/submit", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("courseId"), validate, submitCourse);
 router.get("/my-courses/:courseId/enrollments", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, courseMonitoringParam, validate, getTrainerCourseEnrollments);
 router.get("/my-courses/:courseId/progress", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, courseMonitoringParam, validate, getTrainerCourseProgress);
 router.get("/my-courses/:courseId/assessments/:assessmentId/attempts", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, assessmentAttemptsParam, validate, getTrainerAssessmentAttempts);
@@ -163,30 +163,30 @@ router.get("/my-courses/:courseId/analytics", protectRoute, authorizeRoles("trai
 // Create a module for a course owned by the logged-in trainer
 router.post("/my-courses/:courseId/modules", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, createCourseModuleValidator, validate, createCourseModule);
 // Get modules for a course owned by the logged-in trainer
-router.get("/my-courses/:courseId/modules", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, getCourseModules);
+router.get("/my-courses/:courseId/modules", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("courseId"), validate, getCourseModules);
 // Publish a course module
-router.patch("/my-courses/modules/:moduleId/publish", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, publishCourseModule);
+router.patch("/my-courses/modules/:moduleId/publish", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("moduleId"), validate, publishCourseModule);
 
 // Create a topic within a module owned by the logged-in trainer
 router.post("/my-courses/modules/:moduleId/topics", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, createCourseTopicValidator, validate, createCourseTopic);
 // Get topics for a module belonging to the logged-in trainer
-router.get("/my-courses/modules/:moduleId/topics", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, getModuleTopics);
+router.get("/my-courses/modules/:moduleId/topics", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("moduleId"), validate, getModuleTopics);
 // Publish a course topic
-router.patch("/my-courses/topics/:topicId/publish", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, publishCourseTopic);
+router.patch("/my-courses/topics/:topicId/publish", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("topicId"), validate, publishCourseTopic);
 
 // Create a learning resource for a topic owned by the logged-in trainer
 router.post("/my-courses/topics/:topicId/resources", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, upload.single("file"), createLearningResourceValidator, validate, createLearningResource);
 // Get learning resources for a topic belonging to the logged-in trainer
-router.get("/my-courses/topics/:topicId/resources", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, getTopicResources);
+router.get("/my-courses/topics/:topicId/resources", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("topicId"), validate, getTopicResources);
 // Archive a learning resource for a topic owned by the logged-in trainer
-router.patch("/my-courses/resources/:resourceId/archive", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, archiveLearningResource);
+router.patch("/my-courses/resources/:resourceId/archive", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("resourceId"), validate, archiveLearningResource);
 
 // create course-level or module-level MCQ assessments
 router.post("/my-courses/:courseId/assessments", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, createAssessmentValidator, validate, createAssessment);
 // Get assessments for a specific course created by the logged-in trainer  
-router.get("/my-courses/:courseId/assessments", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, getCourseAssessments);
+router.get("/my-courses/:courseId/assessments", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("courseId"), validate, getCourseAssessments);
 // Publish an assessment for a specific course created by the logged-in trainer
-router.patch("/my-courses/assessments/:assessmentId/publish", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, publishAssessment);
+router.patch("/my-courses/assessments/:assessmentId/publish", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("assessmentId"), validate, publishAssessment);
 
 // Phase 4C content CRUD aliases
 router.patch("/courses/:courseId", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, trainerUpdateCourseValidator, validate, updateTrainerCourse);
