@@ -12,6 +12,9 @@ const certificateRoutes = require("./routes/certificate.route.js");
 const feedbackRoutes = require("./routes/feedback.route.js");
 const announcementRoutes = require("./routes/announcement.route.js");
 const notificationRoutes = require("./routes/notification.route.js");
+const achievementRoutes = require("./routes/achievement.route.js");
+const { publicHomeLimiter } = require("./middleware/publicRateLimit.middleware.js");
+const { publicHome } = require("./controllers/publicHome.controller.js");
 
 const app = express();
 
@@ -32,6 +35,8 @@ app.use("/api/certificates", certificateRoutes);
 app.use("/api/feedback", feedbackRoutes);
 app.use("/api/announcements", announcementRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/achievements", achievementRoutes);
+app.get("/api/public/home", publicHomeLimiter, publicHome);
 
 app.get("/", (req, res) => {
     res.send("hello");

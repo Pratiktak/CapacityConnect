@@ -1,10 +1,12 @@
 const CloudinaryCleanupTask = require("../models/cloudinaryCleanupTask.model.js");
 const { retryCleanupTask } = require("../services/cloudinaryCleanup.service.js");
+const { parsePagination } = require("./masterData.controller.js");
 
 const getCleanupTasks = async (req, res) => {
     const status = req.query.status;
-    const page = Number.isInteger(req.query.page) ? req.query.page : 1;
-    const limit = Number.isInteger(req.query.limit) ? req.query.limit : 20;
+    const pagination = parsePagination(req.query);
+    const page = pagination.page;
+    const limit = pagination.limit;
     const filter = {};
 
     if (status) {

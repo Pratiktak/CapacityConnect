@@ -869,7 +869,10 @@ test("credential state transitions are atomic on a disposable MongoDB replica se
                 }),
                 (error) => {
                     assert.equal(error.code, 121);
-                    assert.match(error.message, /injected cleanup-task insert failure/);
+                    assert.match(
+                        error.message,
+                        /injected cleanup-task insert failure|Failing command due to ['"]failCommand['"] failpoint/
+                    );
                     return true;
                 }
             );

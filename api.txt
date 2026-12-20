@@ -197,14 +197,89 @@ router.get("/dashboard", protectRoute, authorizeRoles("admin"), getAdminDashboar
 
 ANNOUNCEMENT API -----------------------------------------------------------------------
 
+// GET /api/announcements/admin/all
+// Required role: admin. Fixed route declared before /:announcementId.
+// Filters: status=draft|published|archived, targetAudience=all|trainer|trainee,
+// search, page and limit (maximum 100).
+router.get("/admin/all", protectRoute, authorizeRoles("admin"), getAdminAnnouncements);
 // Get announcements for logged-in user
 router.get("/", protectRoute, getAnnouncements);
 // Create announcement (Admin only)
 router.post("/", protectRoute, authorizeRoles("admin"), createAnnouncement);
+// GET /api/announcements/:announcementId (authenticated)
+// Admins may read any state. Other users receive only published, non-expired
+// announcements targeted to all or their role; all other cases return 404.
+router.get("/:announcementId", protectRoute, getAnnouncementById);
+// PATCH /api/announcements/:announcementId (admin, draft only)
+// Editable fields: title, message, targetAudience, expiresAt. Expiry must be
+// null or a valid future date; published/archived announcements return 409.
+router.patch("/:announcementId", protectRoute, authorizeRoles("admin"), updateAnnouncement);
 // Publish announcement (Admin only)
 router.patch("/:announcementId/publish", protectRoute, authorizeRoles("admin"), publishAnnouncement);
 // Archive announcement (Admin only)
 router.patch("/:announcementId/archive", protectRoute, authorizeRoles("admin"), archiveAnnouncement);
+
+ACHIEVEMENT API -----------------------------------------------------------------------
+
+// GET /api/achievements (public): published achievements only, paginated.
+// GET /api/achievements/:achievementId (public): published item only; draft and
+// archived items return 404.
+// POST /api/achievements (admin): create draft/published achievement.
+// PATCH /api/achievements/:achievementId (admin): edit title, description,
+// imageUrl and status.
+// PATCH /api/achievements/:achievementId/archive (admin): archive; no hard delete.
+// GET /api/achievements/admin/all (admin): all statuses with status/search and
+// pagination filters. Public image URLs accept only http/https URLs without
+// credentials, script/HTML content or unsupported schemes.
+
+PUBLIC HOME API -----------------------------------------------------------------------
+
+// GET /api/public/home (public, rate limited)
+// Returns capped, explicitly serialized published/non-expired public
+// announcements, latest published courses with trainer display names only,
+// published achievements, and counts for published courses, active trainees,
+// and certificates whose status is not revoked (including legacy missing status).
+
+ADMIN REPORTS API ---------------------------------------------------------------------
+
+// All report endpoints require role=admin. Date filters are startDate and
+// endDate (ISO-8601, inclusive); startDate later than endDate returns 400.
+// page defaults to 1 and limit defaults to 20, maximum 100 where records are
+// returned. Empty datasets return numeric zero values and empty arrays.
+//
+// GET /api/admin/reports/courses
+// Counts each course once, grouped by its stored status. Optional filters:
+// course, trainer and status; date range filters Course.createdAt.
+// Response data: totalCourses, byStatus[{status,count}].
+//
+// GET /api/admin/reports/enrollments
+// Counts enrollment records by status. distinctTrainees is the count of unique
+// trainee IDs across the filtered records. courseSummaries group by course and
+// deduplicate trainees within each course; pagination applies to summaries.
+// Optional filters: course, trainee and status; date range filters Enrollment.createdAt.
+//
+// GET /api/admin/reports/assessments
+// totalAttempts counts attempt records; participatingTrainees deduplicates
+// trainee IDs. submittedAttempts includes submitted/evaluated attempts;
+// passedAttempts and failedAttempts use isPassed among those attempts;
+// averageScore is the mean percentage of submitted/evaluated attempts and
+// passRate = passedAttempts / submittedAttempts * 100 (zero when none).
+// Optional filters: course, assessment and attempt status; date range filters
+// AssessmentAttempt.createdAt. byAssessment is paginated.
+//
+// GET /api/admin/reports/completion
+// totalEnrollments includes enrolled and completed enrollments only;
+// completedEnrollments uses status=completed; inProgressEnrollments is the
+// remainder. completionRate = completedEnrollments / totalEnrollments * 100.
+// averageCompletionPercentage averages matching Progress.completionPercentage,
+// treating missing progress as 0. Optional filters: course, trainee and status;
+// date range filters Enrollment.createdAt.
+//
+// GET /api/admin/trainees/:traineeId/performance
+// Validates a trainee ObjectId and returns 404 when the trainee does not exist.
+// Includes paginated enrollment/course/progress records, assessment result
+// summaries without answers/correctAnswer, and non-revoked certificate metadata.
+// Date range filters Enrollment/AssessmentAttempt.createdAt where applicable.
 
 AUTH API -----------------------------------------------------------------------
 

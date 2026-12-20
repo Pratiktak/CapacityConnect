@@ -857,6 +857,7 @@ const claimCredentialOperationCleanup = async ({
     leaseToken,
     documentVersion,
     now = new Date(),
+    cleanupOrigin = "claimed",
 }) => {
     const trainerId = toObjectId(trainerIdInput, "trainer ID");
     operationId = assertOperationId(operationId);
@@ -869,6 +870,15 @@ const claimCredentialOperationCleanup = async ({
                 session,
             });
             if (!operation) {
+                const durableResult = await CredentialOperationResult.findOne({
+                    trainerId,
+                    operationId,
+                }).session(session).select("status cleanupOrigin").lean();
+                if (durableResult?.cleanupOrigin === "recovered") {
+                    // A former lease owner is retrying after the recovery
+                    // worker already reclaimed the expired reservation.
+                    throw new ApiError(409, "Credential operation reservation is no longer active");
+                }
                 throw new ApiError(404, "Credential operation reservation not found");
             }
             if (
@@ -882,7 +892,7 @@ const claimCredentialOperationCleanup = async ({
 
             const resultUpdate = await CredentialOperationResult.updateOne(
                 { trainerId, operationId, status: "processing" },
-                { $set: { status: "cleanup_pending" } },
+                { $set: { status: "cleanup_pending", cleanupOrigin } },
                 { session }
             );
             if (resultUpdate.modifiedCount !== 1) {
@@ -975,6 +985,7 @@ const recoverExpiredCredentialOperations = async ({
                         leaseToken: operation.leaseToken,
                         documentVersion: operation.documentVersion,
                         now,
+                        cleanupOrigin: "recovered",
                     })),
                 });
             } catch (error) {

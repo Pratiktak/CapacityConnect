@@ -66,6 +66,15 @@ const credentialOperationResultSchema = new mongoose.Schema(
             ],
             default: "processing",
         },
+
+        // Records whether cleanup_pending was reached by the recovery worker
+        // or by the original cleanup claimant. This distinguishes a stale
+        // recovered lease from a legitimate retry after direct cleanup.
+        cleanupOrigin: {
+            type: String,
+            enum: ["recovered", "claimed"],
+            default: null,
+        },
         lastError: {
             type: String,
             default: "",

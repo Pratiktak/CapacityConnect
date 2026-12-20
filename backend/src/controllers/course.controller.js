@@ -12,6 +12,7 @@ const Assessment = require("../models/assessment.model.js");
 const LearningResource = require("../models/learningResource.model.js");
 const { createCleanupTask, processOneCleanupTask } =
     require("../services/cloudinaryCleanup.service.js");
+const { parsePagination } = require("./masterData.controller.js");
 
 // Create a course for an assigned training requirement
 const createCourse = async (req, res) => {
@@ -216,8 +217,14 @@ const getPublishedCourses = async (req, res) => {
         const search = typeof req.query.search === "string"
             ? req.query.search.trim()
             : "";
-        const page = Number.isInteger(req.query.page) ? req.query.page : 1;
-        const limit = Number.isInteger(req.query.limit) ? req.query.limit : 10;
+        // Reuse the Express 5-safe pagination parser while preserving this
+        // route's existing default limit of 10.
+        const pagination = parsePagination({
+            ...req.query,
+            limit: req.query.limit === undefined ? "10" : req.query.limit,
+        });
+        const page = pagination.page;
+        const limit = pagination.limit;
         const skip = (page - 1) * limit;
 
         const filter = {

@@ -224,3 +224,36 @@ test("trainer monitoring uses real seeded data and does not leak correct answers
     assert.equal(analytics.body.data.averageAssessmentScore, 70);
     assert.equal(analytics.body.data.passRate, 50);
 });
+
+test("trainer monitoring list routes honor page, limit and defaults", async () => {
+    const seeded = await seed();
+    const token = tokenFor(seeded.trainer._id);
+    const base = `/api/trainer/my-courses/${seeded.course._id}`;
+
+    const enrollmentPageOne = await request(`${base}/enrollments?page=1&limit=1`, token);
+    const enrollmentPageTwo = await request(`${base}/enrollments?page=2&limit=1`, token);
+    const enrollmentDefault = await request(`${base}/enrollments`, token);
+    assert.equal(enrollmentPageOne.body.data.length, 1);
+    assert.equal(enrollmentPageTwo.body.data.length, 1);
+    assert.notEqual(enrollmentPageOne.body.data[0]._id, enrollmentPageTwo.body.data[0]._id);
+    assert.equal(enrollmentPageOne.body.count, 2);
+    assert.equal(enrollmentDefault.body.data.length, 2);
+
+    const progressPageOne = await request(`${base}/progress?page=1&limit=1`, token);
+    const progressPageTwo = await request(`${base}/progress?page=2&limit=1`, token);
+    const progressDefault = await request(`${base}/progress`, token);
+    assert.equal(progressPageOne.body.data.length, 1);
+    assert.equal(progressPageTwo.body.data.length, 1);
+    assert.notEqual(progressPageOne.body.data[0].trainee, progressPageTwo.body.data[0].trainee);
+    assert.equal(progressPageOne.body.count, 2);
+    assert.equal(progressDefault.body.data.length, 2);
+
+    const attemptsPageOne = await request(`${base}/assessments/${seeded.assessment._id}/attempts?page=1&limit=1`, token);
+    const attemptsPageTwo = await request(`${base}/assessments/${seeded.assessment._id}/attempts?page=2&limit=1`, token);
+    const attemptsDefault = await request(`${base}/assessments/${seeded.assessment._id}/attempts`, token);
+    assert.equal(attemptsPageOne.body.data.length, 1);
+    assert.equal(attemptsPageTwo.body.data.length, 1);
+    assert.notEqual(attemptsPageOne.body.data[0]._id, attemptsPageTwo.body.data[0]._id);
+    assert.equal(attemptsPageOne.body.count, 2);
+    assert.equal(attemptsDefault.body.data.length, 2);
+});

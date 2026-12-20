@@ -4,11 +4,9 @@ const Enrollment = require("../models/enrollment.model.js");
 const Progress = require("../models/progress.model.js");
 const Assessment = require("../models/assessment.model.js");
 const AssessmentAttempt = require("../models/assessmentAttempt.model.js");
+const { parsePagination } = require("./masterData.controller.js");
 
-const getPagination = (query) => ({
-    page: Number.isInteger(query.page) ? query.page : 1,
-    limit: Number.isInteger(query.limit) ? query.limit : 20,
-});
+const getPagination = (query) => parsePagination(query);
 
 const ownedCourse = async (courseId, trainerId) => Course.findOne({
     _id: courseId,

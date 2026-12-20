@@ -102,8 +102,28 @@ const {
     revokeCertificateValidator,
     adminFeedbackListValidator,
 } = require("../validators/adminCertificateFeedback.validator.js");
+const {
+    getCourseReport,
+    getEnrollmentReport,
+    getAssessmentReport,
+    getCompletionReport,
+    getTraineePerformance,
+} = require("../controllers/adminReports.controller.js");
+const {
+    courseReportValidator,
+    enrollmentReportValidator,
+    assessmentReportValidator,
+    completionReportValidator,
+    traineePerformanceValidator,
+} = require("../validators/adminReports.validator.js");
 
 const router = express.Router();
+
+router.get("/reports/courses", protectRoute, authorizeRoles("admin"), courseReportValidator, validate, getCourseReport);
+router.get("/reports/enrollments", protectRoute, authorizeRoles("admin"), enrollmentReportValidator, validate, getEnrollmentReport);
+router.get("/reports/assessments", protectRoute, authorizeRoles("admin"), assessmentReportValidator, validate, getAssessmentReport);
+router.get("/reports/completion", protectRoute, authorizeRoles("admin"), completionReportValidator, validate, getCompletionReport);
+router.get("/trainees/:traineeId/performance", protectRoute, authorizeRoles("admin"), traineePerformanceValidator, validate, getTraineePerformance);
 
 router.get(
     "/certificates",
