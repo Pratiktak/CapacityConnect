@@ -6,7 +6,7 @@ Generated mechanically from the mounted route modules with:
 node scripts/list-routes.js
 ```
 
-The command prints one complete row per method/path, including middleware names. It audits 178 route-module declarations plus the two routes declared directly in `src/app.js`: `GET /api/public/home` and `GET /`. It does not load `app.js`, connect to MongoDB, start a server, send email, or call Cloudinary. The route modules are loaded directly with the same mount prefixes used by `app.js`.
+The command prints one complete row per method/path, including middleware names. In the current checkout it audits 177 route-module declarations plus the two routes declared directly in `src/app.js`: `GET /api/public/home` and `GET /`, for a total of 179. The earlier 179-versus-180 discrepancy came from counting the route modules only while the document also counted one app-level route; the script now includes both app-level routes. It does not load `app.js`, connect to MongoDB, start a server, send email, or call Cloudinary. The route modules are loaded directly with the same mount prefixes used by `app.js`.
 
 ## Row fields
 

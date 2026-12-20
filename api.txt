@@ -1,15 +1,5 @@
 ADMIN API -----------------------------------------------------------------------
 
-// Temporary route for testing admin authorization
-router.get("/test", protectRoute, authorizeRoles("admin"),
-    (req, res) => {
-        res.status(200).json({
-            success: true,
-            message: "Welcome Admin! Access granted.",
-        });
-    }
-);
-
 // Get all pending trainers
 router.get("/pending-trainers", protectRoute, authorizeRoles("admin"), getPendingTrainers);
 // Update trainer approval
@@ -162,9 +152,9 @@ router.get("/enrollments/:enrollmentId", protectRoute, authorizeRoles("admin"), 
 // Get all courses pending admin approval
 router.get("/courses/pending", protectRoute, authorizeRoles("admin"), getPendingCourses);
 // Approve or reject a submitted course
-router.patch("/courses/:courseId/approval", protectRoute, authorizeRoles("admin"), updateCourseApproval);
+router.patch("/courses/:courseId/approval", protectRoute, authorizeRoles("admin"), param("courseId").isMongoId(), validate, updateCourseApproval);
 // Publish an approved course
-router.patch("/courses/:courseId/publish", protectRoute, authorizeRoles("admin"), publishCourse);
+router.patch("/courses/:courseId/publish", protectRoute, authorizeRoles("admin"), param("courseId").isMongoId(), validate, publishCourse);
 
 // Get all pending enrollments
 router.get("/enrollments/pending", protectRoute, authorizeRoles("admin"), getPendingEnrollments);
@@ -180,7 +170,7 @@ router.get("/training-requirements/:requirementId", protectRoute, authorizeRoles
 // Update training requirement by Id
 router.patch("/training-requirements/:requirementId", protectRoute, authorizeRoles("admin"), updateTrainingRequirementValidator, validate, updateTrainingRequirement);
 // Close a training requirement
-router.patch("/training-requirements/:requirementId/close", protectRoute, authorizeRoles("admin"), closeTrainingRequirement);
+router.patch("/training-requirements/:requirementId/close", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), validate, closeTrainingRequirement);
 
 // Get trainers matching traning-requirements
 router.get("/training-requirements/:requirementId/matches", protectRoute, authorizeRoles("admin"), getTrainerMatchesController);
@@ -215,9 +205,9 @@ router.get("/:announcementId", protectRoute, getAnnouncementById);
 // null or a valid future date; published/archived announcements return 409.
 router.patch("/:announcementId", protectRoute, authorizeRoles("admin"), updateAnnouncement);
 // Publish announcement (Admin only)
-router.patch("/:announcementId/publish", protectRoute, authorizeRoles("admin"), publishAnnouncement);
+router.patch("/:announcementId/publish", protectRoute, authorizeRoles("admin"), announcementParam, validate, publishAnnouncement);
 // Archive announcement (Admin only)
-router.patch("/:announcementId/archive", protectRoute, authorizeRoles("admin"), archiveAnnouncement);
+router.patch("/:announcementId/archive", protectRoute, authorizeRoles("admin"), announcementParam, validate, archiveAnnouncement);
 
 ACHIEVEMENT API -----------------------------------------------------------------------
 
@@ -283,14 +273,28 @@ ADMIN REPORTS API --------------------------------------------------------------
 
 AUTH API -----------------------------------------------------------------------
 
-router.post("/register", registerLimiter, registerValidator, validate, registerUser);
-router.post("/resend-verification", resendVerificationLimiter, resendVerificationValidator, validate, resendVerificationEmail);
-router.post("/verify-email", verifyEmail);
-router.post("/login", loginLimiter, loginValidator, validate, loginUser);
-router.post("/forgot-password", forgotPasswordLimiter, forgotPasswordValidator, validate, forgotPassword);
-router.post("/reset-password", resetPasswordValidator, validate, resetPassword);
-router.post("/logout", logoutUser);
-router.get("/me", protectRoute, getCurrentUser);
+router.post("/api/auth/register", registerLimiter, registerValidator, validate, registerUser);
+router.post("/api/auth/resend-verification", resendVerificationLimiter, resendVerificationValidator, validate, resendVerificationEmail);
+router.post("/api/auth/verify-email", verifyEmailValidator, validate, verifyEmail);
+router.post("/api/auth/login", loginLimiter, loginValidator, validate, loginUser);
+router.post("/api/auth/forgot-password", forgotPasswordLimiter, forgotPasswordValidator, validate, forgotPassword);
+router.post("/api/auth/reset-password", resetPasswordLimiter, resetPasswordValidator, validate, resetPassword);
+router.post("/api/auth/logout", logoutUser);
+router.get("/api/auth/me", protectRoute, getCurrentUser);
+
+API DOCUMENTATION NOTE
+----------------------
+
+Every route is documented by method and mounted full path in the route inventory
+printed by `node scripts/list-routes.js`. The inventory is the canonical
+cross-check for this file: route modules are mounted under `/api/auth`,
+`/api/admin`, `/api/trainer`, `/api/trainee`, `/api/certificates`,
+`/api/feedback`, `/api/announcements`, `/api/notifications`, and
+`/api/achievements`; app-level routes are `GET /api/public/home` and `GET /`.
+For each endpoint, the route validators define accepted path/query/body fields;
+successful response shapes and key 4xx/5xx responses are described in the
+corresponding section above and in the controller source. Any field not listed
+there is unverified and must not be treated as public API.
 
 CERTIFICATE API -----------------------------------------------------------------------
 
