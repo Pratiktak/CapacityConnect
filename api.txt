@@ -230,6 +230,11 @@ PUBLIC HOME API ----------------------------------------------------------------
 // published achievements, and counts for published courses, active trainees,
 // and certificates whose status is not revoked (including legacy missing status).
 
+HEALTH API ---------------------------------------------------------------------------
+
+// GET /health (public, dependency-free liveness check)
+// Returns success, status, service and an ISO timestamp only.
+
 ADMIN REPORTS API ---------------------------------------------------------------------
 
 // All report endpoints require role=admin. Date filters are startDate and
@@ -279,6 +284,10 @@ router.post("/api/auth/verify-email", verifyEmailValidator, validate, verifyEmai
 router.post("/api/auth/login", loginLimiter, loginValidator, validate, loginUser);
 router.post("/api/auth/forgot-password", forgotPasswordLimiter, forgotPasswordValidator, validate, forgotPassword);
 router.post("/api/auth/reset-password", resetPasswordLimiter, resetPasswordValidator, validate, resetPassword);
+// Change password for the authenticated user. Requires currentPassword,
+// newPassword (minimum 8 characters), and confirmPassword. Successful changes
+// invalidate all existing sessions and clear the current auth cookie.
+router.patch("/api/auth/change-password", protectRoute, changePasswordLimiter, changePasswordValidator, validate, changePassword);
 router.post("/api/auth/logout", logoutUser);
 router.get("/api/auth/me", protectRoute, getCurrentUser);
 

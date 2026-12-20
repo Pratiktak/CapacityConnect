@@ -32,6 +32,11 @@ MONGO_TEST_REPLSET_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnecti
 
 Replica-set and fail-point tests require MongoDB started with `--setParameter enableTestCommands=1`. MongoDB 5.0+ also requires AVX. Tests enforce localhost-only URIs and use unique databases.
 
+## Operational endpoints
+
+- `GET /health` is a dependency-free liveness endpoint and returns JSON with `status: "ok"`.
+- `PATCH /api/auth/change-password` is available to any authenticated user and is limited to 5 attempts per 15 minutes. It trims and validates `currentPassword`, `newPassword` (at least 8 characters), and `confirmPassword`. A wrong current password returns 400. A successful change invalidates all existing sessions, including the current cookie.
+
 ## First admin
 
 Set `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `MONGODB_URI`, then run `node createAdmin.js` from `backend/`. The script normalizes the email before lookup/creation, so Gmail-style casing and dots are treated consistently with authentication.

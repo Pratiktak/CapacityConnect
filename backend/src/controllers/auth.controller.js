@@ -500,6 +500,51 @@ async function resetPassword(req, res) {
     }
 }
 
+async function changePassword(req, res) {
+    try {
+        const currentPassword = String(req.body.currentPassword || "").trim();
+        const newPassword = String(req.body.newPassword || "").trim();
+        const user = await User.findById(req.user._id)
+            .select("+password +tokenVersion");
+
+        if (!user) {
+            return res.status(401).json({ success: false, message: "Unauthorized" });
+        }
+
+        const currentPasswordMatches = await comparePassword(currentPassword, user.password);
+        if (!currentPasswordMatches) {
+            return res.status(400).json({ success: false, message: "Current password is incorrect" });
+        }
+
+        if (currentPassword === newPassword) {
+            return res.status(400).json({
+                success: false,
+                message: "New password must be different from the current password",
+            });
+        }
+
+        user.password = await hashPassword(newPassword);
+        user.passwordChangedAt = new Date();
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
+        await user.save();
+
+        res.cookie("token", "", {
+            maxAge: 0,
+            httpOnly: true,
+            ...cookieSecurityOptions(),
+            path: "/",
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Password changed successfully. Please log in again.",
+        });
+    } catch (error) {
+        console.error("Change-password failed:", error.message);
+        return res.status(500).json({ success: false, message: "Internal server error" });
+    }
+}
+
 module.exports = {
     registerUser,
     resendVerificationEmail,
@@ -508,5 +553,6 @@ module.exports = {
     logoutUser,
     getCurrentUser,
     forgotPassword,
-    resetPassword
+    resetPassword,
+    changePassword
 };

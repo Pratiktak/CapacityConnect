@@ -94,11 +94,35 @@ const resetPasswordValidator = [
         }),
 ];
 
+const changePasswordValidator = [
+  body("currentPassword")
+    .trim()
+    .notEmpty()
+    .withMessage("Current password is required"),
+  body("newPassword")
+    .trim()
+    .notEmpty()
+    .withMessage("New password is required")
+    .isLength({ min: 8 })
+    .withMessage("Password must contain at least 8 characters"),
+  body("confirmPassword")
+    .trim()
+    .notEmpty()
+    .withMessage("Please confirm your password")
+    .custom((value, { req }) => {
+      if (value !== req.body.newPassword) {
+        throw new Error("Passwords do not match");
+      }
+      return true;
+    }),
+];
+
 module.exports = {
   registerValidator,
   loginValidator,
   resendVerificationValidator,
   forgotPasswordValidator,
   resetPasswordValidator,
-  verifyEmailValidator
+  verifyEmailValidator,
+  changePasswordValidator
 };

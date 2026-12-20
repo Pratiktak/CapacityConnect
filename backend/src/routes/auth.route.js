@@ -1,10 +1,10 @@
 const express = require("express");
 
-const { registerUser, resendVerificationEmail, verifyEmail, loginUser, logoutUser, getCurrentUser, forgotPassword, resetPassword } = require("../controllers/auth.controller.js");
-const { registerValidator, loginValidator, resendVerificationValidator , forgotPasswordValidator, resetPasswordValidator, verifyEmailValidator} = require("../validators/auth.validator.js");
+const { registerUser, resendVerificationEmail, verifyEmail, loginUser, logoutUser, getCurrentUser, forgotPassword, resetPassword, changePassword } = require("../controllers/auth.controller.js");
+const { registerValidator, loginValidator, resendVerificationValidator , forgotPasswordValidator, resetPasswordValidator, verifyEmailValidator, changePasswordValidator} = require("../validators/auth.validator.js");
 const { protectRoute } = require("../middleware/auth.middleware.js");
 const validate = require("../middleware/validate.middleware.js");
-const { registerLimiter, resendVerificationLimiter, loginLimiter, forgotPasswordLimiter, resetPasswordLimiter } = require("../middleware/authRateLimit.middleware.js");
+const { registerLimiter, resendVerificationLimiter, loginLimiter, forgotPasswordLimiter, resetPasswordLimiter, changePasswordLimiter } = require("../middleware/authRateLimit.middleware.js");
 
 const router = express.Router();
 
@@ -14,6 +14,7 @@ router.post("/verify-email", verifyEmailValidator, validate, verifyEmail);
 router.post("/login", loginLimiter, loginValidator, validate, loginUser);
 router.post("/forgot-password", forgotPasswordLimiter, forgotPasswordValidator, validate, forgotPassword);
 router.post("/reset-password", resetPasswordLimiter, resetPasswordValidator, validate, resetPassword);
+router.patch("/change-password", protectRoute, changePasswordLimiter, changePasswordValidator, validate, changePassword);
 router.post("/logout", logoutUser);
 router.get("/me", protectRoute, getCurrentUser);
 

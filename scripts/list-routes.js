@@ -38,6 +38,7 @@ for (const [prefix, relativePath] of mounts) {
 // These routes are declared directly in src/app.js. Keep this list explicit so
 // the audit remains side-effect free and does not need to load the application.
 routeRows.push(
+    { methods: ["GET"], path: "/health", middleware: ["anonymous"] },
     { methods: ["GET"], path: "/api/public/home", middleware: ["publicHomeLimiter", "publicHome"] },
     { methods: ["GET"], path: "/", middleware: ["anonymous"] },
 );

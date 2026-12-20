@@ -42,6 +42,15 @@ app.use(cors({
     credentials: true
 }));
 
+app.get("/health", (req, res) => {
+    return res.status(200).json({
+        success: true,
+        status: "ok",
+        service: "capacity-connect-backend",
+        timestamp: new Date().toISOString(),
+    });
+});
+
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/trainer", trainerRoutes);
