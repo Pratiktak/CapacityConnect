@@ -18,17 +18,17 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - name: Start MongoDB 4.4 replica set
+      - name: Start MongoDB 8.0 replica set
         run: |
           set -euo pipefail
           docker rm -f capacity-connect-mongo >/dev/null 2>&1 || true
-          docker run -d --name capacity-connect-mongo -p 27017:27017 mongo:4.4 \
+          docker run -d --name capacity-connect-mongo -p 27017:27017 mongo:8.0 \
             --replSet rs0 --bind_ip_all --setParameter enableTestCommands=1
       - name: Wait for MongoDB
         run: |
           set -euo pipefail
           for attempt in $(seq 1 60); do
-            if docker exec capacity-connect-mongo mongo --quiet --eval 'db.adminCommand({ ping: 1 }).ok' | grep -q 1; then exit 0; fi
+            if docker exec capacity-connect-mongo mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' | grep -q 1; then exit 0; fi
             sleep 1
           done
           docker logs capacity-connect-mongo
@@ -36,9 +36,9 @@ jobs:
       - name: Initiate replica set and wait for primary
         run: |
           set -euo pipefail
-          docker exec capacity-connect-mongo mongo --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})' || true
+          docker exec capacity-connect-mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})' || true
           for attempt in $(seq 1 60); do
-            if docker exec capacity-connect-mongo mongo --quiet --eval 'db.isMaster().ismaster' | grep -q true; then exit 0; fi
+            if docker exec capacity-connect-mongo mongosh --quiet --eval 'db.isMaster().ismaster' | grep -q true; then exit 0; fi
             sleep 1
           done
           docker logs capacity-connect-mongo

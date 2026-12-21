@@ -6,4 +6,4 @@
 - Cloudinary and email delivery are stubbed in focused tests and are not verified against live providers.
 - Credential transactions require a MongoDB replica set. Local MongoDB 5.0+ binaries require AVX; the AVX-dependent test remains for compatible CI.
 - Route ownership was verified for trainer content, monitoring, trainee enrollments/attempts, certificates, and notifications. Legacy admin/profile routes have role protection, but a complete independent ownership proof is unverified; see `docs/ROUTE_AUDIT.md`.
-- CI requires Docker access and the MongoDB 4.4 image. No production secrets are committed.
+- CI requires Docker access and the MongoDB 8.0 image. No production secrets are committed.

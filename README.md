@@ -11,7 +11,7 @@ Capacity Connect is a Node.js/Express backend for course delivery, trainer match
 
 ## Prerequisites and setup
 
-Node 22 and MongoDB are required. MongoDB 5.0+ requires an AVX-capable CPU; MongoDB 4.4 is used by CI. From the repository root:
+Node 22 and MongoDB are required. MongoDB 8.0 requires an AVX-capable CPU and is used by CI. From the repository root:
 
 ```bash
 cd backend
