@@ -74,6 +74,23 @@ jobs:
         working-directory: backend
         run: node --test test/integration/credentialOperationTransactions.test.js
 
+      - name: Start MongoDB for complete backend tests
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo systemctl start mongod
+          for attempt in {1..30}; do
+            if node -e 'const { MongoClient } = require("mongodb"); (async () => { const client = new MongoClient("mongodb://127.0.0.1:27017/?directConnection=true"); try { await client.connect(); await client.db("admin").command({ ping: 1 }); } finally { await client.close(); } })().catch(() => process.exit(1));'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "MongoDB did not become ready on 127.0.0.1:27017"
+          exit 1
+
       - name: Run complete backend test suite
         working-directory: backend
+        env:
+          MONGO_TEST_URI: mongodb://127.0.0.1:27017/?directConnection=true
         run: npm test
