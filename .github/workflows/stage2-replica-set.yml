@@ -79,18 +79,65 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo systemctl start mongod
+          sudo systemctl stop mongod || true
+          sudo grep -n -A2 -B2 -E '^(#)?replication:|replSetName:' /etc/mongod.conf || true
+          if sudo grep -q '^#replication:$' /etc/mongod.conf; then
+            sudo sed -i '/^#replication:$/c\replication:\n  replSetName: rs0' /etc/mongod.conf
+          elif ! sudo grep -q '^replication:' /etc/mongod.conf; then
+            printf '\nreplication:\n  replSetName: rs0\n' | sudo tee -a /etc/mongod.conf >/dev/null
+          elif ! sudo grep -q '^  replSetName:' /etc/mongod.conf; then
+            printf '  replSetName: rs0\n' | sudo tee -a /etc/mongod.conf >/dev/null
+          else
+            sudo sed -i 's/^  replSetName:.*/  replSetName: rs0/' /etc/mongod.conf
+          fi
+          sudo systemctl restart mongod
           for attempt in {1..30}; do
-            if node -e 'const { MongoClient } = require("mongodb"); (async () => { const client = new MongoClient("mongodb://127.0.0.1:27017/?directConnection=true"); try { await client.connect(); await client.db("admin").command({ ping: 1 }); } finally { await client.close(); } })().catch(() => process.exit(1));'; then
+            if node <<'NODE'
+          const { MongoClient } = require("mongodb");
+          const client = new MongoClient(
+              "mongodb://127.0.0.1:27017/?directConnection=true",
+              { serverSelectionTimeoutMS: 1000 }
+          );
+
+          (async () => {
+              try {
+                  await client.connect();
+                  const admin = client.db("admin");
+                  try {
+                      await admin.command({
+                          replSetInitiate: {
+                              _id: "rs0",
+                              members: [{ _id: 0, host: "127.0.0.1:27017" }],
+                          },
+                      });
+                  } catch (error) {
+                      if (error.codeName !== "AlreadyInitialized" && error.code !== 23) {
+                          throw error;
+                      }
+                  }
+
+                  const hello = await admin.command({ hello: 1 });
+                  if (hello.setName !== "rs0" || hello.isWritablePrimary !== true) {
+                      throw new Error("MongoDB is not primary in replica set rs0 yet");
+                  }
+              } finally {
+                  await client.close();
+              }
+          })().catch((error) => {
+              console.error(error.message);
+              process.exit(1);
+          });
+          NODE
+            then
               exit 0
             fi
             sleep 1
           done
-          echo "MongoDB did not become ready on 127.0.0.1:27017"
+          echo "MongoDB did not become primary in replica set rs0"
           exit 1
 
       - name: Run complete backend test suite
         working-directory: backend
         env:
-          MONGO_TEST_URI: mongodb://127.0.0.1:27017/?directConnection=true
+          MONGO_TEST_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true
         run: npm test
