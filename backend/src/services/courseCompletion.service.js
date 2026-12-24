@@ -4,19 +4,32 @@ const CourseModule = require("../models/courseModule.model.js");
 const CourseTopic = require("../models/courseTopic.model.js");
 const Enrollment = require("../models/enrollment.model.js");
 const Progress = require("../models/progress.model.js");
-const { transitionEnrollment } = require("../utils/enrollmentTransitions.js");
+const { canTransitionEnrollment } = require("../utils/enrollmentTransitions.js");
 
-const calculateCourseCompletion = async (courseId, traineeId) => {
-    const [publishedModules, progress] = await Promise.all([
-        CourseModule.find({
-            course: courseId,
-            status: "published",
-        }).select("_id"),
-        Progress.findOne({
-            course: courseId,
-            trainee: traineeId,
-        }),
-    ]);
+const MAX_COMPLETION_RETRIES = 3;
+
+const calculateCourseCompletionOnce = async (courseId, traineeId) => {
+    const publishedModules = await CourseModule.find({
+        course: courseId,
+        status: "published",
+    }).select("_id");
+
+    let progress = await Progress.findOne({
+        course: courseId,
+        trainee: traineeId,
+    });
+
+    // Materialize the unique progress record before calculating so a
+    // concurrent topic update cannot race an upsert and create a stale
+    // aggregate snapshot.
+    if (!progress) {
+        try {
+            await Progress.create({ course: courseId, trainee: traineeId });
+        } catch (error) {
+            if (error.code !== 11000) throw error;
+        }
+        return { retry: true };
+    }
 
     const publishedTopics = publishedModules.length > 0
         ? await CourseTopic.find({
@@ -105,6 +118,7 @@ const calculateCourseCompletion = async (courseId, traineeId) => {
         {
             course: courseId,
             trainee: traineeId,
+            updatedAt: progress.updatedAt,
         },
         {
             $set: {
@@ -118,10 +132,12 @@ const calculateCourseCompletion = async (courseId, traineeId) => {
         },
         {
             returnDocument: "after",
-            upsert: true,
-            setDefaultsOnInsert: true,
         }
     );
+
+    if (!updatedProgress) {
+        return { retry: true };
+    }
 
     if (enrollment) {
         const nextStatus = isComplete && enrollment.status !== "completed"
@@ -131,17 +147,40 @@ const calculateCourseCompletion = async (courseId, traineeId) => {
                 : enrollment.status;
 
         if (nextStatus !== enrollment.status) {
-            await transitionEnrollment({
-                enrollment,
-                toStatus: nextStatus,
-                actorId: traineeId,
-                reason: isComplete
-                    ? "Course completion requirements satisfied"
-                    : "Course completion requirements no longer satisfied",
-            });
+            if (!canTransitionEnrollment(enrollment.status, nextStatus)) {
+                const error = new Error(
+                    `Enrollment transition from ${enrollment.status} to ${nextStatus} is not allowed`
+                );
+                error.statusCode = 400;
+                throw error;
+            }
 
-            enrollment.completedAt = isComplete ? new Date() : null;
-            await enrollment.save();
+            const changedAt = new Date();
+            const updatedEnrollment = await Enrollment.findOneAndUpdate(
+                { _id: enrollment._id, status: enrollment.status },
+                {
+                    $set: {
+                        status: nextStatus,
+                        completedAt: isComplete ? changedAt : null,
+                    },
+                    $push: {
+                        history: {
+                            from: enrollment.status,
+                            to: nextStatus,
+                            changedAt,
+                            changedBy: traineeId,
+                            reason: isComplete
+                                ? "Course completion requirements satisfied"
+                                : "Course completion requirements no longer satisfied",
+                        },
+                    },
+                },
+                { returnDocument: "after", runValidators: true }
+            );
+
+            if (!updatedEnrollment) {
+                return { retry: true };
+            }
         }
     }
 
@@ -156,6 +195,15 @@ const calculateCourseCompletion = async (courseId, traineeId) => {
         assessmentResults,
         progress: updatedProgress,
     };
+};
+
+const calculateCourseCompletion = async (courseId, traineeId) => {
+    for (let attempt = 0; attempt < MAX_COMPLETION_RETRIES; attempt += 1) {
+        const result = await calculateCourseCompletionOnce(courseId, traineeId);
+        if (!result?.retry) return result;
+    }
+
+    throw new Error("Course completion changed concurrently; retry required");
 };
 
 module.exports = {

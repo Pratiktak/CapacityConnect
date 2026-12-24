@@ -15,23 +15,11 @@ const notificationRoutes = require("./routes/notification.route.js");
 const achievementRoutes = require("./routes/achievement.route.js");
 const { publicHomeLimiter } = require("./middleware/publicRateLimit.middleware.js");
 const { publicHome } = require("./controllers/publicHome.controller.js");
+const { readinessCheck } = require("./controllers/health.controller.js");
+const { csrfProtection, csrfTokenHeader } = require("./middleware/csrf.middleware.js");
+const { parseClientOrigins, createCorsOrigin } = require("./utils/origin.js");
 
 const app = express();
-
-const parseClientOrigins = (value) => String(value || "")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
-const createCorsOrigin = (clientUrl) => {
-    const allowedOrigins = parseClientOrigins(clientUrl);
-    return (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin)) {
-            return callback(null, true);
-        }
-        return callback(null, false);
-    };
-};
 
 app.use(helmet());
 app.use(express.json({ limit: "1mb" }));
@@ -39,8 +27,12 @@ app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 app.use(cors({
     origin: createCorsOrigin(process.env.CLIENT_URL),
-    credentials: true
+    credentials: true,
+    allowedHeaders: ["Accept", "Content-Type", "X-CSRF-Token"],
+    exposedHeaders: ["X-CSRF-Token"],
 }));
+app.use(csrfTokenHeader);
+app.use(csrfProtection);
 
 app.get("/health", (req, res) => {
     return res.status(200).json({
@@ -50,6 +42,8 @@ app.get("/health", (req, res) => {
         timestamp: new Date().toISOString(),
     });
 });
+
+app.get("/ready", readinessCheck);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);

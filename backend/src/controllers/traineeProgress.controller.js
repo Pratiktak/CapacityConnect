@@ -153,25 +153,45 @@ const markTopicCompleted = async (req, res) => {
         }
 
         // Add topic to completed topics without creating duplicates
-        const progress = await Progress.findOneAndUpdate(
-            {
-                course: topic.module.course,
-                trainee: req.user._id,
-            },
-            {
-                $addToSet: {
-                    completedTopics: topic._id,
+        let progress;
+        try {
+            progress = await Progress.findOneAndUpdate(
+                {
+                    course: topic.module.course,
+                    trainee: req.user._id,
                 },
-                $set: {
-                    lastAccessedAt: new Date(),
+                {
+                    $addToSet: {
+                        completedTopics: topic._id,
+                    },
+                    $set: {
+                        lastAccessedAt: new Date(),
+                    },
                 },
-            },
-            {
-                returnDocument: "after",
-                upsert: true,
-                setDefaultsOnInsert: true,
-            }
-        );
+                {
+                    returnDocument: "after",
+                    upsert: true,
+                    setDefaultsOnInsert: true,
+                }
+            );
+        } catch (error) {
+            if (error.code !== 11000) throw error;
+            progress = await Progress.findOneAndUpdate(
+                {
+                    course: topic.module.course,
+                    trainee: req.user._id,
+                },
+                {
+                    $addToSet: {
+                        completedTopics: topic._id,
+                    },
+                    $set: {
+                        lastAccessedAt: new Date(),
+                    },
+                },
+                { returnDocument: "after" }
+            );
+        }
 
         const completion = await calculateCourseCompletion(
             topic.module.course,

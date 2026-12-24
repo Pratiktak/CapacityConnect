@@ -15,6 +15,8 @@ router.post("/login", loginLimiter, loginValidator, validate, loginUser);
 router.post("/forgot-password", forgotPasswordLimiter, forgotPasswordValidator, validate, forgotPassword);
 router.post("/reset-password", resetPasswordLimiter, resetPasswordValidator, validate, resetPassword);
 router.patch("/change-password", protectRoute, changePasswordLimiter, changePasswordValidator, validate, changePassword);
+// Revokes the current server-side session when the JWT contains a session ID.
+// Legacy JWTs are invalidated through tokenVersion for compatibility.
 router.post("/logout", logoutUser);
 router.get("/me", protectRoute, getCurrentUser);
 

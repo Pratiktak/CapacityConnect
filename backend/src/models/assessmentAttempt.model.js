@@ -74,6 +74,20 @@ const assessmentAttemptSchema = new mongoose.Schema(
       enum: ["in-progress", "submitted", "evaluated", "expired"],
       default: "in-progress",
     },
+
+    // A short-lived claim prevents concurrent submissions from both grading
+    // the same attempt. The claim token also prevents a stale worker from
+    // finalizing an attempt after a recovery release.
+    submissionClaimId: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    submissionClaimedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
