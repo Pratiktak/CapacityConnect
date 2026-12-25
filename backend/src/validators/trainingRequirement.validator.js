@@ -322,7 +322,7 @@ const updateTrainingRequirementValidator = [
 
     body("status")
         .optional()
-        .isIn(["draft", "open", "assigned"])
+        .isIn(["draft", "open"])
         .withMessage("Invalid training requirement status"),
 ];
 

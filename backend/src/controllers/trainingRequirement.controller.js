@@ -222,10 +222,34 @@ const updateTrainingRequirement = async (req, res) => {
                 message: "Please provide at least one field to update",
             });
         }
+
+        const hasStatusUpdate = Object.prototype.hasOwnProperty.call(req.body, "status");
+
+        if (hasStatusUpdate && ["assigned", "closed"].includes(trainingRequirement.status)) {
+            return res.status(409).json({
+                success: false,
+                message: "Cannot change the status of an assigned or closed training requirement",
+            });
+        }
+
         if (req.body.status === "closed") {
             return res.status(400).json({
                 success: false,
                 message: "Use the close endpoint to close a training requirement",
+            });
+        }
+
+        if (req.body.status === "assigned") {
+            return res.status(400).json({
+                success: false,
+                message: "Use the trainer selection flow to assign a trainer",
+            });
+        }
+
+        if (hasStatusUpdate && !["draft", "open"].includes(req.body.status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Training requirement status must be draft or open",
             });
         }
 
