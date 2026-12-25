@@ -2,6 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 
+const originalClientUrl = process.env.CLIENT_URL;
+process.env.CLIENT_URL = "http://localhost:5173";
 process.env.JWT_SECRET = "gap3-ownership-test-secret";
 process.env.JWT_EXPIRES_IN = "1h";
 process.env.COOKIE_SECURE = "false";
@@ -26,7 +28,7 @@ const request = (method, path, body, cookie, origin = process.env.CLIENT_URL) =>
     }
     if (cookie) headers.cookie = cookie;
     if (cookie && ["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
-        if (origin !== undefined) headers.origin = origin;
+        if (origin !== undefined && origin !== null) headers.origin = origin;
         headers["x-csrf-token"] = createCsrfToken();
     }
 
@@ -85,6 +87,8 @@ test.before(async () => {
 test.after(async () => {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     await closeDatabase();
+    if (originalClientUrl === undefined) delete process.env.CLIENT_URL;
+    else process.env.CLIENT_URL = originalClientUrl;
 });
 
 test.beforeEach(async () => {
