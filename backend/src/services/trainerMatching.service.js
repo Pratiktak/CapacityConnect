@@ -1,6 +1,7 @@
 const TrainerProfile = require("../models/trainerProfile.model.js");
 const TrainingRequirement = require("../models/traningRequirement.model.js");
 const TrainerMatch = require("../models/trainerMatch.model.js");
+const User = require("../models/user.model.js");
 const ApiError = require("../utils/ApiError.js");
 const {
     DEFAULT_SCORING_WEIGHTS,
@@ -773,6 +774,99 @@ const prepareTrainerMatchData = (requirementId, trainerId, matchResults) => {
     };
 };
 
+const findWithSession = (query, session) =>
+    session ? query.session(session) : query;
+
+// Recalculate one trainer against the current requirement and account state.
+// This is intentionally built on calculateTrainerMatch so selection never has
+// a second, divergent evidence-scoring implementation.
+const calculateCurrentTrainerMatch = async ({
+    requirement,
+    requirementId,
+    trainerId,
+    session,
+}) => {
+    const currentRequirement = requirement || await findWithSession(
+        TrainingRequirement.findById(requirementId),
+        session
+    );
+
+    if (!currentRequirement) return null;
+
+    const [trainer, trainerProfile] = await Promise.all([
+        findWithSession(
+            User.findById(trainerId).select(
+                "fullName email role emailStatus approvalStatus accountStatus"
+            ),
+            session
+        ),
+        findWithSession(
+            TrainerProfile.findOne({ userId: trainerId }),
+            session
+        ),
+    ]);
+
+    const profileForMatching = trainerProfile || {
+        skills: [],
+        qualifications: [],
+        certificates: [],
+        documents: [],
+        industryExperience: 0,
+        teachingExperience: 0,
+    };
+    const matchResults = calculateTrainerMatch(
+        currentRequirement,
+        profileForMatching,
+        new Date()
+    );
+    const accountFailures = [];
+
+    if (!trainer || trainer.role !== "trainer") {
+        accountFailures.push("Trainer account is not a trainer account");
+    }
+    if (!trainer || trainer.emailStatus !== "verified") {
+        accountFailures.push("Trainer email is not verified");
+    }
+    if (!trainer || trainer.approvalStatus !== "approved") {
+        accountFailures.push("Trainer approval is not approved");
+    }
+    if (!trainer || trainer.accountStatus !== "active") {
+        accountFailures.push("Trainer account is not active");
+    }
+    if (!trainerProfile) {
+        accountFailures.push("Trainer profile not found");
+    }
+
+    const mandatoryFailures = [
+        ...new Set([...matchResults.mandatoryFailures, ...accountFailures]),
+    ];
+    const isEligible = matchResults.isEligible && mandatoryFailures.length === 0;
+    const refreshedResults = {
+        ...matchResults,
+        isEligible,
+        status: isEligible ? "eligible" : "ineligible",
+        category: getMatchCategory(matchResults.totalScore, isEligible),
+        mandatoryFailures,
+        mandatoryConditions: {
+            passed: matchResults.mandatoryConditions.passed,
+            failed: mandatoryFailures,
+        },
+    };
+    const matchData = prepareTrainerMatchData(
+        currentRequirement._id,
+        trainerId,
+        refreshedResults
+    );
+
+    return {
+        requirement: currentRequirement,
+        trainer,
+        trainerProfile,
+        matchResults: refreshedResults,
+        matchData,
+    };
+};
+
 const getTrainerMatches = async (requirementId) => {
     const requirement = await TrainingRequirement.findById(requirementId);
 
@@ -874,5 +968,6 @@ module.exports = {
     calculateTrainerMatch,
     getMatchCategory,
     prepareTrainerMatchData,
+    calculateCurrentTrainerMatch,
     getTrainerMatches
 };

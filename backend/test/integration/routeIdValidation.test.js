@@ -8,6 +8,7 @@ process.env.JWT_EXPIRES_IN = "1h";
 process.env.CLIENT_URL = "http://localhost:3000";
 
 const app = require("../../src/app.js");
+const { createCsrfToken } = require("../../src/utils/token.js");
 const { User, connectDatabase, closeDatabase, createUser } = require("../helpers/testDatabase.js");
 
 let server;
@@ -18,7 +19,11 @@ const request = (method, path, token) => new Promise((resolve, reject) => {
     const url = new URL(path, baseUrl);
     const req = http.request(url, {
         method,
-        headers: { Cookie: `token=${token}` },
+        headers: {
+            Cookie: `token=${token}`,
+            Origin: process.env.CLIENT_URL,
+            "X-CSRF-Token": createCsrfToken(),
+        },
     }, (res) => {
         let body = "";
         res.setEncoding("utf8");

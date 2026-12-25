@@ -6,6 +6,7 @@ const {
     stopCloudinaryCleanupWorker,
 } = require("./src/services/cloudinaryCleanup.service.js");
 const mongoose = require("mongoose");
+const { validateCookieConfiguration } = require("./src/utils/token.js");
 
 const PORT = process.env.PORT || 5001;
 const requiredEnvVars = [
@@ -30,6 +31,13 @@ if (missingEnvVars.length > 0) {
     console.error(
         `Missing required environment variables: ${missingEnvVars.join(", ")}`
     );
+    process.exit(1);
+}
+
+try {
+    validateCookieConfiguration();
+} catch (error) {
+    console.error(`Invalid cookie configuration: ${error.message}`);
     process.exit(1);
 }
 

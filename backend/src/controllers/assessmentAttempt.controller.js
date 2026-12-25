@@ -1,10 +1,77 @@
 const mongoose = require("mongoose");
+const crypto = require("node:crypto");
 
 const Assessment = require("../models/assessment.model.js");
 const AssessmentAttempt = require("../models/assessmentAttempt.model.js");
 const Enrollment = require("../models/enrollment.model.js");
 const CourseModule = require("../models/courseModule.model.js");
 const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
+
+const SUBMISSION_CLAIM_TIMEOUT_MS = 5 * 60 * 1000;
+
+const releaseSubmissionClaim = (attemptId, traineeId, claimId, status = "in-progress") =>
+    AssessmentAttempt.findOneAndUpdate(
+        {
+            _id: attemptId,
+            trainee: traineeId,
+            status: "in-progress",
+            submissionClaimId: claimId,
+        },
+        {
+            $set: { status },
+            $unset: { submissionClaimId: 1, submissionClaimedAt: 1 },
+        },
+        { returnDocument: "after" }
+    );
+
+const recoverStaleSubmissionClaim = (attemptId, traineeId) =>
+    AssessmentAttempt.updateOne(
+        {
+            _id: attemptId,
+            trainee: traineeId,
+            status: "in-progress",
+            submissionClaimedAt: { $lte: new Date(Date.now() - SUBMISSION_CLAIM_TIMEOUT_MS) },
+        },
+        {
+            $set: { status: "in-progress" },
+            $unset: { submissionClaimId: 1, submissionClaimedAt: 1 },
+        }
+    );
+
+const submissionConflict = (attempt) => {
+    if (attempt?.status === "in-progress" && attempt?.submissionClaimId) {
+        return {
+            status: 409,
+            message: "Assessment submission is already in progress",
+        };
+    }
+    return {
+        status: 400,
+        message: "This assessment attempt has already been submitted",
+    };
+};
+
+const validateSubmittedAnswers = (answers, questions) => {
+    const answeredQuestions = new Set();
+
+    for (const answer of answers) {
+        if (
+            !Number.isInteger(answer.questionIndex) ||
+            answer.questionIndex < 0 ||
+            answer.questionIndex >= questions.length ||
+            !Number.isInteger(answer.selectedOption) ||
+            answer.selectedOption < 0 ||
+            answer.selectedOption >= questions[answer.questionIndex].options.length ||
+            answeredQuestions.has(answer.questionIndex)
+        ) {
+            return false;
+        }
+
+        answeredQuestions.add(answer.questionIndex);
+    }
+
+    return true;
+};
 
 // Start an assessment for the logged-in trainee
 const startAssessment = async (req, res) => {
@@ -91,6 +158,18 @@ const startAssessment = async (req, res) => {
             { $set: { status: "expired" } }
         );
 
+        await AssessmentAttempt.updateMany(
+            {
+                assessment: assessment._id,
+                trainee: req.user._id,
+                status: "in-progress",
+                submissionClaimedAt: { $lte: new Date(now.getTime() - SUBMISSION_CLAIM_TIMEOUT_MS) },
+            },
+            {
+                $unset: { submissionClaimId: 1, submissionClaimedAt: 1 },
+            }
+        );
+
         let attempt = await AssessmentAttempt.findOne({
             assessment: assessment._id,
             trainee: req.user._id,
@@ -99,7 +178,14 @@ const startAssessment = async (req, res) => {
                 { expiresAt: { $gt: now } },
                 { expiresAt: null },
             ],
-        }).sort({ startedAt: -1 });
+        }).select("+submissionClaimId").sort({ startedAt: -1 });
+
+        if (attempt?.submissionClaimId) {
+            return res.status(409).json({
+                success: false,
+                message: "Assessment submission is already in progress",
+            });
+        }
 
         if (attempt && !attempt.expiresAt) {
             attempt.expiresAt = expiresAt;
@@ -153,9 +239,15 @@ const startAssessment = async (req, res) => {
                 assessment: req.params.assessmentId,
                 trainee: req.user._id,
                 status: "in-progress",
-            }).sort({ startedAt: -1 });
+            }).select("+submissionClaimId").sort({ startedAt: -1 });
 
             if (activeAttempt) {
+                if (activeAttempt.submissionClaimId) {
+                    return res.status(409).json({
+                        success: false,
+                        message: "Assessment submission is already in progress",
+                    });
+                }
                 const assessment = await Assessment.findById(req.params.assessmentId)
                     .select("-questions.correctAnswer");
 
@@ -206,11 +298,15 @@ const submitAssessment = async (req, res) => {
             });
         }
 
+        // Recover only claims that have been abandoned long enough to be stale.
+        // The claim token prevents the abandoned worker from finalizing later.
+        await recoverStaleSubmissionClaim(attemptId, req.user._id);
+
         // Find attempt belonging to logged-in trainee
-        const attempt = await AssessmentAttempt.findOne({
+        let attempt = await AssessmentAttempt.findOne({
             _id: attemptId,
             trainee: req.user._id,
-        });
+        }).select("+submissionClaimId");
 
         if (!attempt) {
             return res.status(404).json({
@@ -228,9 +324,10 @@ const submitAssessment = async (req, res) => {
         }
 
         if (attempt.status !== "in-progress") {
-            return res.status(400).json({
+            const conflict = submissionConflict(attempt);
+            return res.status(conflict.status).json({
                 success: false,
-                message: "This assessment attempt has already been submitted",
+                message: conflict.message,
             });
         }
 
@@ -245,12 +342,10 @@ const submitAssessment = async (req, res) => {
         }
 
         if (assessment.dueDate && new Date(assessment.dueDate).getTime() <= Date.now()) {
-            if (attempt.status === "in-progress") {
-                attempt.status = "expired";
-                await attempt.save();
-
-                await calculateCourseCompletion(assessment.course, req.user._id);
-            }
+            await AssessmentAttempt.findOneAndUpdate(
+                { _id: attempt._id, trainee: req.user._id, status: "in-progress" },
+                { $set: { status: "expired" }, $unset: { submissionClaimId: 1, submissionClaimedAt: 1 } },
+            );
             return res.status(400).json({
                 success: false,
                 message: "The assessment due date has passed",
@@ -261,8 +356,10 @@ const submitAssessment = async (req, res) => {
             attempt.expiresAt &&
             new Date(attempt.expiresAt).getTime() <= Date.now()
         ) {
-            attempt.status = "expired";
-            await attempt.save();
+            await AssessmentAttempt.findOneAndUpdate(
+                { _id: attempt._id, trainee: req.user._id, status: "in-progress" },
+                { $set: { status: "expired" }, $unset: { submissionClaimId: 1, submissionClaimedAt: 1 } },
+            );
             return res.status(400).json({
                 success: false,
                 message: "Assessment time has expired",
@@ -274,34 +371,67 @@ const submitAssessment = async (req, res) => {
         const elapsedTime = Date.now() - attempt.startedAt.getTime();
 
         if (elapsedTime > durationInMilliseconds) {
-            attempt.status = "expired";
-            await attempt.save();
+            await AssessmentAttempt.findOneAndUpdate(
+                { _id: attempt._id, trainee: req.user._id, status: "in-progress" },
+                { $set: { status: "expired" }, $unset: { submissionClaimId: 1, submissionClaimedAt: 1 } },
+            );
             return res.status(400).json({
                 success: false,
                 message: "Assessment time has expired",
             });
         }
 
-        // Validate submitted answers
-        const answeredQuestions = new Set();
+        if (!validateSubmittedAnswers(answers, assessment.questions)) {
+            return res.status(400).json({
+                success: false,
+                message: "One or more submitted answers are invalid",
+            });
+        }
 
-        for (const answer of answers) {
-            if (
-                !Number.isInteger(answer.questionIndex) ||
-                answer.questionIndex < 0 ||
-                answer.questionIndex >= assessment.questions.length ||
-                !Number.isInteger(answer.selectedOption) ||
-                answer.selectedOption < 0 ||
-                answer.selectedOption >= assessment.questions[answer.questionIndex].options.length ||
-                answeredQuestions.has(answer.questionIndex)
-            ) {
-                return res.status(400).json({
-                    success: false,
-                    message: "One or more submitted answers are invalid",
-                });
-            }
+        const claimId = crypto.randomUUID();
+        const claimedAttempt = await AssessmentAttempt.findOneAndUpdate(
+            {
+                _id: attempt._id,
+                trainee: req.user._id,
+                status: "in-progress",
+                submissionClaimId: null,
+                $or: [
+                    { expiresAt: { $gt: new Date() } },
+                    { expiresAt: null },
+                ],
+            },
+            {
+                $set: {
+                    submissionClaimId: claimId,
+                    submissionClaimedAt: new Date(),
+                },
+            },
+            { returnDocument: "after" }
+        );
 
-            answeredQuestions.add(answer.questionIndex);
+        if (!claimedAttempt) {
+            attempt = await AssessmentAttempt.findOne({
+                _id: attemptId,
+                trainee: req.user._id,
+            }).select("status +submissionClaimId submissionClaimedAt");
+            const conflict = submissionConflict(attempt);
+            return res.status(conflict.status).json({
+                success: false,
+                message: conflict.message,
+            });
+        }
+
+        // Recheck the time boundary after the atomic claim. A request that
+        // crossed the boundary while validating must not be finalized.
+        if (
+            (assessment.dueDate && new Date(assessment.dueDate).getTime() <= Date.now()) ||
+            Date.now() - attempt.startedAt.getTime() > durationInMilliseconds
+        ) {
+            await releaseSubmissionClaim(attempt._id, req.user._id, claimId, "expired");
+            return res.status(400).json({
+                success: false,
+                message: "Assessment time has expired",
+            });
         }
 
         // Calculate score
@@ -318,18 +448,42 @@ const submitAssessment = async (req, res) => {
         // Determine pass or fail
         const isPassed = score >= assessment.passingMarks;
 
-        // Save attempt result
-        attempt.answers = answers;
-        attempt.score = score;
-        attempt.totalMarks = assessment.totalMarks;
-        attempt.isPassed = isPassed;
-        attempt.percentage = assessment.totalMarks > 0
+        const percentage = assessment.totalMarks > 0
             ? (score / assessment.totalMarks) * 100
             : 0;
-        attempt.status = "evaluated";
-        attempt.submittedAt = new Date();
 
-        await attempt.save();
+        const submittedAt = new Date();
+        const finalizedAttempt = await AssessmentAttempt.findOneAndUpdate(
+            {
+                _id: attempt._id,
+                trainee: req.user._id,
+                status: "in-progress",
+                submissionClaimId: claimId,
+            },
+            {
+                $set: {
+                    answers,
+                    score,
+                    totalMarks: assessment.totalMarks,
+                    isPassed,
+                    percentage,
+                    status: "evaluated",
+                    submittedAt,
+                },
+                $unset: {
+                    submissionClaimId: 1,
+                    submissionClaimedAt: 1,
+                },
+            },
+            { returnDocument: "after", runValidators: true }
+        );
+
+        if (!finalizedAttempt) {
+            return res.status(409).json({
+                success: false,
+                message: "Assessment submission could not be finalized",
+            });
+        }
 
         await calculateCourseCompletion(assessment.course, req.user._id);
 
@@ -337,13 +491,13 @@ const submitAssessment = async (req, res) => {
             success: true,
             message: "Assessment submitted successfully",
             result: {
-                attemptId: attempt._id,
+                attemptId: finalizedAttempt._id,
                 score,
                 totalMarks: assessment.totalMarks,
                 passingMarks: assessment.passingMarks,
                 isPassed,
-                status: attempt.status,
-                submittedAt: attempt.submittedAt,
+                status: finalizedAttempt.status,
+                submittedAt: finalizedAttempt.submittedAt,
             },
         });
 

@@ -4,7 +4,10 @@ const CourseModule = require("../models/courseModule.model.js");
 const Assessment = require("../models/assessment.model.js");
 const AssessmentAttempt = require("../models/assessmentAttempt.model.js");
 const Enrollment = require("../models/enrollment.model.js");
-const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
+const {
+    calculateCourseCompletion,
+    recalculateCourseCompletionForEnrollments,
+} = require("../services/courseCompletion.service.js");
 const { notifyBestEffort } = require("../services/notification.service.js");
 
 // Create an assessment for a trainer's course
@@ -305,6 +308,10 @@ const publishAssessment = async (req, res) => {
         await assessment.save();
 
         if (!wasPublished) {
+            await recalculateCourseCompletionForEnrollments(assessment.course);
+        }
+
+        if (!wasPublished) {
             try {
                 const enrollments = await Enrollment.find({
                     course: assessment.course,
@@ -356,13 +363,7 @@ const assessmentHasAttempts = async (assessmentId) =>
     Boolean(await AssessmentAttempt.exists({ assessment: assessmentId }));
 
 const recalculateAssessmentChanges = async (courseId) => {
-    const enrollments = await Enrollment.find({
-        course: courseId,
-        status: { $in: ["enrolled", "completed"] },
-    }).select("trainee");
-    for (const enrollment of enrollments) {
-        await calculateCourseCompletion(courseId, enrollment.trainee);
-    }
+    return recalculateCourseCompletionForEnrollments(courseId);
 };
 
 const updateTrainerAssessment = async (req, res) => {

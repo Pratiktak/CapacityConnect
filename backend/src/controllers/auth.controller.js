@@ -2,11 +2,13 @@ const mongoose = require("mongoose");
 const crypto = require("node:crypto");
 
 const User = require("../models/user.model.js");
+const AuthSession = require("../models/authSession.model.js");
+const RevokedToken = require("../models/revokedToken.model.js");
 const TrainerProfile = require("../models/trainerProfile.model.js");
 const TraineeProfile = require("../models/traineeProfile.model.js");
 
 const { hashPassword, comparePassword } = require("../utils/password.js");
-const { generateToken, cookieSecurityOptions } = require("../utils/token.js");
+const { generateToken, verifyToken, hashToken, cookieSecurityOptions } = require("../utils/token.js");
 const generateEmailVerificationToken = require("../utils/emailVerification.js");
 const sendEmail = require("../utils/email.js");
 const normalizeEmail = require("../utils/normalizeEmail.js");
@@ -311,10 +313,22 @@ async function loginUser(req, res) {
             });
         }
 
-        // 5. Generate JWT and set HTTP-only cookie.
+        // 5. Create an independent server-side session for this login.
         // Pending/rejected trainers may log in to complete or view their
         // verification/profile workflows; trainer course routes enforce approval.
-        generateToken(user._id, res, user.tokenVersion || 0);
+        const sessionId = crypto.randomBytes(32).toString("hex");
+        const expiresIn = process.env.JWT_EXPIRES_IN || "7d";
+        const durationMatch = /^([0-9]+)([smhd])$/.exec(expiresIn);
+        const durationMultipliers = { s: 1000, m: 60 * 1000, h: 60 * 60 * 1000, d: 24 * 60 * 60 * 1000 };
+        const sessionLifetime = durationMatch
+            ? Number(durationMatch[1]) * durationMultipliers[durationMatch[2]]
+            : 7 * 24 * 60 * 60 * 1000;
+        await AuthSession.create({
+            sessionId,
+            user: user._id,
+            expiresAt: new Date(Date.now() + sessionLifetime),
+        });
+        generateToken(user._id, res, user.tokenVersion || 0, sessionId);
 
         // 6. Send user details without password
         return res.status(200).json({
@@ -341,6 +355,32 @@ async function loginUser(req, res) {
 
 async function logoutUser(req, res) {
     try {
+        const token = req.cookies?.token;
+        if (token) {
+            try {
+                const decoded = verifyToken(token);
+                if (decoded?.sessionId && decoded?.userId) {
+                    await AuthSession.updateOne(
+                        { sessionId: decoded.sessionId, user: decoded.userId, isRevoked: false, revokedAt: null },
+                        { $set: { isRevoked: true, revokedAt: new Date() } }
+                    );
+                } else if (decoded?.userId) {
+                    // Legacy JWTs have no session record. Store only a hash so
+                    // this token is revoked without invalidating modern sessions.
+                    const expiresAt = decoded.exp
+                        ? new Date(decoded.exp * 1000)
+                        : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+                    await RevokedToken.updateOne(
+                        { tokenHash: hashToken(token) },
+                        { $setOnInsert: { tokenHash: hashToken(token), user: decoded.userId, expiresAt } },
+                        { upsert: true }
+                    );
+                }
+            } catch (error) {
+                // Cookie clearing remains safe for malformed or expired tokens.
+            }
+        }
+
         res.cookie("token", "", {
             maxAge: 0,
             httpOnly: true,

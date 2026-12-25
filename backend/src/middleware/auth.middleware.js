@@ -1,5 +1,7 @@
 const User = require("../models/user.model.js");
-const { verifyToken } = require("../utils/token.js");
+const AuthSession = require("../models/authSession.model.js");
+const RevokedToken = require("../models/revokedToken.model.js");
+const { verifyToken, hashToken } = require("../utils/token.js");
 
 const requireApprovedTrainer = (req, res, next) => {
     if (req.user.role === "admin" || req.user.role !== "trainer") {
@@ -66,6 +68,40 @@ const protectRoute = async (req, res, next) => {
                 success: false,
                 message: "Session expired. Please log in again.",
             });
+        }
+
+        if (!decoded.sessionId) {
+            const revokedToken = await RevokedToken.findOne({
+                tokenHash: hashToken(token),
+                user: user._id,
+                expiresAt: { $gt: new Date() },
+            }).select("_id");
+
+            if (revokedToken) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Session expired. Please log in again.",
+                });
+            }
+        }
+
+        if (decoded.sessionId) {
+            const authSession = await AuthSession.findOne({
+                sessionId: decoded.sessionId,
+                user: user._id,
+                isRevoked: false,
+                revokedAt: null,
+                expiresAt: { $gt: new Date() },
+            }).select("_id sessionId user expiresAt revokedAt isRevoked");
+
+            if (!authSession) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Session expired. Please log in again.",
+                });
+            }
+
+            req.authSession = authSession;
         }
 
         // 4. Check email verification

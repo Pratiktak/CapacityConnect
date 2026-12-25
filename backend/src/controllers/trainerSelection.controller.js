@@ -2,8 +2,10 @@ const mongoose = require("mongoose");
 
 const TrainerMatch = require("../models/trainerMatch.model.js");
 const TrainingRequirement = require("../models/traningRequirement.model.js");
-const User = require("../models/user.model.js");
 const { notifyBestEffort } = require("../services/notification.service.js");
+const {
+    calculateCurrentTrainerMatch,
+} = require("../services/trainerMatching.service.js");
 
 // shortlist/reject controller
 const updateTrainerMatchStatus = async (req, res) => {
@@ -61,14 +63,6 @@ const updateTrainerMatchStatus = async (req, res) => {
             });
         }
 
-        // Only eligible trainers can be shortlisted
-        if (status === "shortlisted" && !trainerMatch.isEligible) {
-            return res.status(400).json({
-                success: false,
-                message: "Cannot shortlist an ineligible trainer",
-            });
-        }
-
         // Prevent changing an already selected trainer
         if (trainerMatch.status === "selected") {
             return res.status(400).json({
@@ -77,8 +71,29 @@ const updateTrainerMatchStatus = async (req, res) => {
             });
         }
 
-        trainerMatch.status = status;
+        const currentMatch = await calculateCurrentTrainerMatch({
+            requirement,
+            requirementId,
+            trainerId,
+        });
+        if (!currentMatch) {
+            return res.status(404).json({
+                success: false,
+                message: "Training requirement not found",
+            });
+        }
 
+        if (status === "shortlisted" && !currentMatch.matchResults.isEligible) {
+            Object.assign(trainerMatch, currentMatch.matchData);
+            await trainerMatch.save();
+            return res.status(400).json({
+                success: false,
+                message: "Cannot shortlist an ineligible trainer",
+                failedConditions: currentMatch.matchResults.mandatoryFailures,
+            });
+        }
+
+        Object.assign(trainerMatch, currentMatch.matchData, { status });
         await trainerMatch.save();
 
         return res.status(200).json({
@@ -115,6 +130,7 @@ const selectTrainer = async (req, res) => {
         }
 
         let selectedMatch;
+        let eligibilityConflict;
 
         await session.withTransaction(async () => {
 
@@ -131,30 +147,40 @@ const selectTrainer = async (req, res) => {
                 );
             }
 
-            // Verify trainer account
-            const trainer = await User.findOne({
-                _id: trainerId,
-                role: "trainer",
-                emailStatus: "verified",
-                approvalStatus: "approved",
-                accountStatus: "active",
-            }).session(session);
-
-            if (!trainer) {
-                throw new Error(
-                    "Trainer is not verified, approved, or active"
-                );
-            }
-
-            // Find shortlisted and eligible match
+            // Load the saved match first. Its status is preserved while the
+            // scoring/evidence fields are refreshed below.
             const trainerMatch = await TrainerMatch.findOne({
                 trainingRequirement: requirementId,
                 trainer: trainerId,
-                isEligible: true,
-                status: "shortlisted",
             }).session(session);
 
             if (!trainerMatch) {
+                throw new Error(
+                    "Trainer must be eligible and shortlisted before selection"
+                );
+            }
+
+            const currentMatch = await calculateCurrentTrainerMatch({
+                requirement,
+                requirementId,
+                trainerId,
+                session,
+            });
+
+            // Persist the fresh result before deciding whether selection is
+            // allowed. Returning from the transaction callback commits this
+            // refresh, while throwing here would roll it back.
+            Object.assign(trainerMatch, currentMatch.matchData);
+            await trainerMatch.save({ session });
+
+            if (!currentMatch.matchResults.isEligible) {
+                eligibilityConflict = {
+                    failedConditions: currentMatch.matchResults.mandatoryFailures,
+                };
+                return;
+            }
+
+            if (trainerMatch.status !== "shortlisted") {
                 throw new Error(
                     "Trainer must be eligible and shortlisted before selection"
                 );
@@ -173,6 +199,14 @@ const selectTrainer = async (req, res) => {
 
             selectedMatch = trainerMatch;
         });
+
+        if (eligibilityConflict) {
+            return res.status(409).json({
+                success: false,
+                message: "Trainer is no longer eligible for this requirement",
+                failedConditions: eligibilityConflict.failedConditions,
+            });
+        }
 
         // Notify only after the assignment transaction has committed.
         await notifyBestEffort([trainerId], {
@@ -194,7 +228,6 @@ const selectTrainer = async (req, res) => {
 
         const knownErrors = [
             "Requirement not found, not open, or already assigned",
-            "Trainer is not verified, approved, or active",
             "Trainer must be eligible and shortlisted before selection",
         ];
 

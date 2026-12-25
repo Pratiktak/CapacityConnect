@@ -7,6 +7,11 @@ const authorizeRoles = require("../middleware/role.middleware.js");
 const upload = require("../middleware/upload.middleware.js");
 const validate = require("../middleware/validate.middleware.js");
 const uploadDocument = require("../middleware/upload.middleware.js").documentUpload;
+const { validateUploadedFile, allowedUploadMimeTypes, documentMimeTypes } = require("../middleware/upload.middleware.js");
+const {
+    trainerDocumentUploadLimiter,
+    learningResourceUploadLimiter,
+} = require("../middleware/userRateLimit.middleware.js");
 const { param } = require("express-validator");
 
 const {
@@ -140,10 +145,10 @@ router.post("/profile/experience", protectRoute, authorizeRoles("trainer"), expe
 router.patch("/profile/experience/:id", protectRoute, authorizeRoles("trainer"), profileRouterParam("id"), experienceUpdateValidator, validate, updateSubresource("experience"));
 router.delete("/profile/experience/:id", protectRoute, authorizeRoles("trainer"), profileRouterParam("id"), validate, deleteSubresource("experience"));
 
-router.post("/profile/documents", protectRoute, authorizeRoles("trainer"), uploadDocument.single("file"), documentValidator, validate, uploadTrainerDocument);
+router.post("/profile/documents", protectRoute, authorizeRoles("trainer"), trainerDocumentUploadLimiter, uploadDocument.single("file"), validateUploadedFile(documentMimeTypes, "DOCUMENT_UPLOAD_MAX_FILE_SIZE_MB"), documentValidator, validate, uploadTrainerDocument);
 router.get("/profile/documents/:docId/url", protectRoute, authorizeRoles("trainer"), mongoParam("docId"), validate, getTrainerDocumentUrl);
 router.patch("/profile/documents/:docId", protectRoute, authorizeRoles("trainer"), mongoParam("docId"), documentUpdateValidator, validate, updateTrainerDocument);
-router.put("/profile/documents/:docId", protectRoute, authorizeRoles("trainer"), uploadDocument.single("file"), mongoParam("docId"), documentReplacementValidator, validate, replaceTrainerDocument);
+router.put("/profile/documents/:docId", protectRoute, authorizeRoles("trainer"), trainerDocumentUploadLimiter, uploadDocument.single("file"), validateUploadedFile(documentMimeTypes, "DOCUMENT_UPLOAD_MAX_FILE_SIZE_MB"), mongoParam("docId"), documentReplacementValidator, validate, replaceTrainerDocument);
 router.delete("/profile/documents/:docId", protectRoute, authorizeRoles("trainer"), mongoParam("docId"), validate, deleteTrainerDocument);
 
 // Get assigned training requirements
@@ -175,7 +180,7 @@ router.get("/my-courses/modules/:moduleId/topics", protectRoute, authorizeRoles(
 router.patch("/my-courses/topics/:topicId/publish", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("topicId"), validate, publishCourseTopic);
 
 // Create a learning resource for a topic owned by the logged-in trainer
-router.post("/my-courses/topics/:topicId/resources", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, upload.single("file"), createLearningResourceValidator, validate, createLearningResource);
+router.post("/my-courses/topics/:topicId/resources", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, learningResourceUploadLimiter, upload.single("file"), validateUploadedFile(allowedUploadMimeTypes, "UPLOAD_MAX_FILE_SIZE_MB"), createLearningResourceValidator, validate, createLearningResource);
 // Get learning resources for a topic belonging to the logged-in trainer
 router.get("/my-courses/topics/:topicId/resources", protectRoute, authorizeRoles("trainer"), requireApprovedTrainer, mongoParam("topicId"), validate, getTopicResources);
 // Archive a learning resource for a topic owned by the logged-in trainer

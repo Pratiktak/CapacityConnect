@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { validationResult } = require("express-validator");
 
 const User = require("../../src/models/user.model.js");
+const AuthSession = require("../../src/models/authSession.model.js");
 const {
     getUsers,
     getTrainees,
@@ -582,12 +583,25 @@ test("protectRoute still blocks suspended and unverified trainers", async () => 
     const tokenUtil = require("../../src/utils/token.js");
     const originalVerifyToken = tokenUtil.verifyToken;
     const originalFindById = User.findById;
+    const originalSessionFindOne = AuthSession.findOne;
     const authMiddlewarePath =
         require.resolve("../../src/middleware/auth.middleware.js");
 
     tokenUtil.verifyToken = () => ({
         userId: "507f1f77bcf86cd799439011",
+        sessionId: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        tokenVersion: 0,
         iat: 1,
+    });
+
+    AuthSession.findOne = () => ({
+        select: async () => ({
+            _id: { toString: () => "507f1f77bcf86cd799439012" },
+            sessionId: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            expiresAt: new Date(Date.now() + 60_000),
+            revokedAt: null,
+            isRevoked: false,
+        }),
     });
 
     for (const scenario of [
@@ -631,5 +645,6 @@ test("protectRoute still blocks suspended and unverified trainers", async () => 
 
     tokenUtil.verifyToken = originalVerifyToken;
     User.findById = originalFindById;
+    AuthSession.findOne = originalSessionFindOne;
     delete require.cache[authMiddlewarePath];
 });
