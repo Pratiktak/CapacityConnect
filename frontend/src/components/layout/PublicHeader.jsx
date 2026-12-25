@@ -6,7 +6,7 @@ const PublicHeader = () => {
   const isAuthenticated = status === 'authenticated'
 
   return (
-    <header className="cc-public-header">
+    <header className="cc-app-header">
       <div className="cc-public-header-inner">
         <Link className="cc-public-brand" to="/" aria-label="Capacity Connect home">
           <span className="cc-sidebar-mark" aria-hidden="true">C</span>

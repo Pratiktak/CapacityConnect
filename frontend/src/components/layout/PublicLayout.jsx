@@ -6,9 +6,15 @@ const PublicLayout = () => {
   return (
     <div className="cc-public-layout">
       <PublicHeader />
-      <main className="cc-public-main">
+
+      <main
+        id="main-content"
+        className="cc-public-main"
+        tabIndex="-1"
+      >
         <Outlet />
       </main>
+
       <PublicFooter />
     </div>
   )
