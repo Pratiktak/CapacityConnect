@@ -730,17 +730,35 @@ const getAdminEnrollmentById = async (req, res) => {
 // Get all trainers waiting for admin approval
 const getPendingTrainers = async (req, res) => {
     try {
-        const trainers = await User.find({
+        const pagination = parseAdminPagination(req.query);
+        if (!pagination) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid pagination parameters",
+            });
+        }
+
+        const filter = {
             role: "trainer",
             approvalStatus: "pending",
             emailStatus: "verified",
-        })
-            .select("-password")
-            .sort({ createdAt: -1 });
+        };
+        const { page, limit } = pagination;
+        const [trainers, count] = await Promise.all([
+            User.find(filter)
+                .select("-password")
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit),
+            User.countDocuments(filter),
+        ]);
 
         return res.status(200).json({
             success: true,
-            count: trainers.length,
+            count,
+            page,
+            limit,
+            totalPages: Math.ceil(count / limit),
             trainers,
         });
 
@@ -866,15 +884,33 @@ const getTrainerProfile = async (req, res) => {
 
 const getAllTrainers = async (req, res) => {
     try {
-        const trainers = await User.find({
+        const pagination = parseAdminPagination(req.query);
+        if (!pagination) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid pagination parameters",
+            });
+        }
+
+        const filter = {
             role: "trainer",
-        })
-            .select("-password")
-            .sort({ createdAt: -1 });
+        };
+        const { page, limit } = pagination;
+        const [trainers, count] = await Promise.all([
+            User.find(filter)
+                .select("-password")
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit),
+            User.countDocuments(filter),
+        ]);
 
         return res.status(200).json({
             success: true,
-            count: trainers.length,
+            count,
+            page,
+            limit,
+            totalPages: Math.ceil(count / limit),
             trainers,
         });
 
@@ -890,17 +926,35 @@ const getAllTrainers = async (req, res) => {
 // Get all courses waiting for admin approval
 const getPendingCourses = async (req, res) => {
     try {
-        const courses = await Course.find({
+        const pagination = parseAdminPagination(req.query);
+        if (!pagination) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid pagination parameters",
+            });
+        }
+
+        const filter = {
             status: "submitted",
-        })
-            .populate("trainer", "fullName email")
-            .populate("trainingRequirement", "title status")
-            .sort({ createdAt: -1 });
+        };
+        const { page, limit } = pagination;
+        const [courses, count] = await Promise.all([
+            Course.find(filter)
+                .populate("trainer", "fullName email")
+                .populate("trainingRequirement", "title status")
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit),
+            Course.countDocuments(filter),
+        ]);
 
         return res.status(200).json({
             success: true,
             message: "Pending courses fetched successfully",
-            count: courses.length,
+            count,
+            page,
+            limit,
+            totalPages: Math.ceil(count / limit),
             courses,
         });
 
@@ -1066,17 +1120,35 @@ const publishCourse = async (req, res) => {
 // Get all trainee pending enrollment requests
 const getPendingEnrollments = async (req, res) => {
     try {
-        const enrollments = await Enrollment.find({
+        const pagination = parseAdminPagination(req.query);
+        if (!pagination) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid pagination parameters",
+            });
+        }
+
+        const filter = {
             status: "pending",
-        })
-            .populate("course", "title description level duration")
-            .populate("trainee", "fullName email")
-            .sort({ createdAt: -1 });
+        };
+        const { page, limit } = pagination;
+        const [enrollments, count] = await Promise.all([
+            Enrollment.find(filter)
+                .populate("course", "title description level duration")
+                .populate("trainee", "fullName email")
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit),
+            Enrollment.countDocuments(filter),
+        ]);
 
         return res.status(200).json({
             success: true,
             message: "Pending enrollment requests fetched successfully",
-            count: enrollments.length,
+            count,
+            page,
+            limit,
+            totalPages: Math.ceil(count / limit),
             enrollments,
         });
 

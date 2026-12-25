@@ -6,6 +6,7 @@ const Course = require("../models/course.model.js");
 const Enrollment = require("../models/enrollment.model.js");
 const ApiError = require("../utils/ApiError.js");
 const { mergeScoringWeights } = require("../utils/scoringWeights.js");
+const { parsePagination } = require("./masterData.controller.js");
 
 const validateRequiredSkillReferences = async (requiredSkills = []) => {
     for (const skillRequirement of requiredSkills) {
@@ -98,14 +99,32 @@ const createTrainingRequirement = async (req, res) => {
 // Get all training requirements
 const getAllTrainingRequirements = async (req, res) => {
     try {
-        const trainingRequirements = await TrainingRequirement.find()
-            .populate("createdBy", "fullName email")
-            .populate("assignedTrainer", "fullName email")
-            .sort({ createdAt: -1 });
+        const pagination = parsePagination(req.query);
+        if (!pagination) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid pagination parameters",
+            });
+        }
+
+        const { page, limit } = pagination;
+        const filter = {};
+        const [trainingRequirements, count] = await Promise.all([
+            TrainingRequirement.find(filter)
+                .populate("createdBy", "fullName email")
+                .populate("assignedTrainer", "fullName email")
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit),
+            TrainingRequirement.countDocuments(filter),
+        ]);
 
         return res.status(200).json({
             success: true,
-            count: trainingRequirements.length,
+            count,
+            page,
+            limit,
+            totalPages: Math.ceil(count / limit),
             trainingRequirements,
         });
 
