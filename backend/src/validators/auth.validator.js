@@ -16,6 +16,7 @@ const registerValidator = [
     .customSanitizer(normalizeEmail),
 
   body("password")
+    .trim()
     .notEmpty()
     .withMessage("Password is required")
     .isLength({ min: 8 })
@@ -78,12 +79,14 @@ const resetPasswordValidator = [
         .withMessage("Reset token is required"),
 
     body("newPassword")
+        .trim()
         .notEmpty()
         .withMessage("New password is required")
         .isLength({ min: 8 })
         .withMessage("Password must contain at least 8 characters"),
 
     body("confirmPassword")
+        .trim()
         .notEmpty()
         .withMessage("Please confirm your password")
         .custom((value, { req }) => {
