@@ -1,8 +1,14 @@
-import React from 'react'
+import { BrowserRouter } from 'react-router-dom'
+import AppRouter from './app/router.jsx'
+import AuthBootstrap from './components/routing/AuthBootstrap.jsx'
 
 const App = () => {
   return (
-    <div className="bg-amber-300">App</div>
+    <BrowserRouter>
+      <AuthBootstrap>
+        <AppRouter />
+      </AuthBootstrap>
+    </BrowserRouter>
   )
 }
 

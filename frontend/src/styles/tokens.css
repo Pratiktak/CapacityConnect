@@ -1,0 +1,159 @@
+:root {
+  --cc-color-primary: #0075de;
+  --cc-color-primary-active: #005bab;
+  --cc-color-secondary: #213183;
+  --cc-color-on-primary: #ffffff;
+  --cc-color-canvas: #ffffff;
+  --cc-color-canvas-soft: #f6f5f4;
+  --cc-color-surface: #ffffff;
+  --cc-color-ink: #000000;
+  --cc-color-ink-secondary: #31302e;
+  --cc-color-ink-muted: #615d59;
+  --cc-color-ink-faint: #a39e98;
+  --cc-color-hairline: #e6e6e6;
+  --cc-color-input-border: #dddddd;
+  --cc-color-accent-sky: #62aef0;
+  --cc-color-accent-purple: #d6b6f6;
+  --cc-color-accent-purple-deep: #391c57;
+  --cc-color-accent-pink: #ff64c8;
+  --cc-color-accent-orange: #dd5b00;
+  --cc-color-accent-orange-deep: #793400;
+  --cc-color-accent-teal: #2a9d99;
+  --cc-color-accent-green: #1aae39;
+  --cc-color-accent-brown: #523410;
+
+  --cc-font-family: NotionInter, Inter, -apple-system, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+
+  --cc-type-display-1-size: 64px;
+  --cc-type-display-1-weight: 700;
+  --cc-type-display-1-line-height: 1;
+  --cc-type-display-1-tracking: -2.125px;
+  --cc-type-display-2-size: 54px;
+  --cc-type-display-2-weight: 700;
+  --cc-type-display-2-line-height: 1.04;
+  --cc-type-display-2-tracking: -1.875px;
+  --cc-type-heading-1-size: 40px;
+  --cc-type-heading-1-weight: 700;
+  --cc-type-heading-1-line-height: 1.1;
+  --cc-type-heading-1-tracking: -1px;
+  --cc-type-heading-2-size: 26px;
+  --cc-type-heading-2-weight: 700;
+  --cc-type-heading-2-line-height: 1.23;
+  --cc-type-heading-2-tracking: -0.625px;
+  --cc-type-heading-3-size: 22px;
+  --cc-type-heading-3-weight: 700;
+  --cc-type-heading-3-line-height: 1.27;
+  --cc-type-heading-3-tracking: -0.25px;
+  --cc-type-title-size: 20px;
+  --cc-type-title-weight: 600;
+  --cc-type-title-line-height: 1.4;
+  --cc-type-title-tracking: -0.125px;
+  --cc-type-body-md-size: 16px;
+  --cc-type-body-md-line-height: 1.5;
+  --cc-type-body-sm-size: 15px;
+  --cc-type-body-sm-line-height: 1.33;
+  --cc-type-button-size: 16px;
+  --cc-type-button-weight: 500;
+  --cc-type-button-line-height: 1.5;
+  --cc-type-caption-size: 14px;
+  --cc-type-caption-line-height: 1.43;
+  --cc-type-eyebrow-size: 12px;
+  --cc-type-eyebrow-weight: 600;
+  --cc-type-eyebrow-line-height: 1.33;
+  --cc-type-eyebrow-tracking: 0.125px;
+
+  --cc-radius-xs: 4px;
+  --cc-radius-sm: 5px;
+  --cc-radius-md: 8px;
+  --cc-radius-lg: 12px;
+  --cc-radius-xl: 16px;
+  --cc-radius-full: 9999px;
+
+  --cc-space-xxs: 4px;
+  --cc-space-xs: 8px;
+  --cc-space-sm: 12px;
+  --cc-space-md: 16px;
+  --cc-space-lg: 24px;
+  --cc-space-xl: 28px;
+  --cc-space-xxl: 32px;
+
+  --cc-shadow-soft: rgba(0, 0, 0, 0.01) 0 0.175px 1.041px,
+    rgba(0, 0, 0, 0.02) 0 0.8px 2.925px,
+    rgba(0, 0, 0, 0.027) 0 2.025px 7.847px,
+    rgba(0, 0, 0, 0.04) 0 4px 18px;
+  --cc-shadow-elevated: rgba(0, 0, 0, 0.01) 0 0.5px 1.5px,
+    rgba(0, 0, 0, 0.02) 0 1px 4px,
+    rgba(0, 0, 0, 0.03) 0 4px 12px,
+    rgba(0, 0, 0, 0.04) 0 12px 28px,
+    rgba(0, 0, 0, 0.05) 0 23px 52px;
+}
+
+@theme {
+  --color-primary: var(--cc-color-primary);
+  --color-primary-active: var(--cc-color-primary-active);
+  --color-secondary: var(--cc-color-secondary);
+  --color-on-primary: var(--cc-color-on-primary);
+  --color-canvas: var(--cc-color-canvas);
+  --color-canvas-soft: var(--cc-color-canvas-soft);
+  --color-surface: var(--cc-color-surface);
+  --color-ink: var(--cc-color-ink);
+  --color-ink-secondary: var(--cc-color-ink-secondary);
+  --color-ink-muted: var(--cc-color-ink-muted);
+  --color-ink-faint: var(--cc-color-ink-faint);
+  --color-hairline: var(--cc-color-hairline);
+  --font-sans: var(--cc-font-family);
+  --text-display-1: var(--cc-type-display-1-size);
+  --text-display-1--line-height: var(--cc-type-display-1-line-height);
+  --text-display-2: var(--cc-type-display-2-size);
+  --text-display-2--line-height: var(--cc-type-display-2-line-height);
+  --text-heading-1: var(--cc-type-heading-1-size);
+  --text-heading-1--line-height: var(--cc-type-heading-1-line-height);
+  --text-heading-2: var(--cc-type-heading-2-size);
+  --text-heading-2--line-height: var(--cc-type-heading-2-line-height);
+  --text-heading-3: var(--cc-type-heading-3-size);
+  --text-heading-3--line-height: var(--cc-type-heading-3-line-height);
+  --text-title: var(--cc-type-title-size);
+  --text-title--line-height: var(--cc-type-title-line-height);
+  --text-body-md: var(--cc-type-body-md-size);
+  --text-body-md--line-height: var(--cc-type-body-md-line-height);
+  --text-body-sm: var(--cc-type-body-sm-size);
+  --text-body-sm--line-height: var(--cc-type-body-sm-line-height);
+  --text-caption: var(--cc-type-caption-size);
+  --text-caption--line-height: var(--cc-type-caption-line-height);
+  --text-eyebrow: var(--cc-type-eyebrow-size);
+  --text-eyebrow--line-height: var(--cc-type-eyebrow-line-height);
+  --radius-xs: var(--cc-radius-xs);
+  --radius-sm: var(--cc-radius-sm);
+  --radius-md: var(--cc-radius-md);
+  --radius-lg: var(--cc-radius-lg);
+  --radius-xl: var(--cc-radius-xl);
+  --radius-full: var(--cc-radius-full);
+  --shadow-soft: var(--cc-shadow-soft);
+  --shadow-elevated: var(--cc-shadow-elevated);
+  --color-accent-sky: var(--cc-color-accent-sky);
+  --color-accent-purple: var(--cc-color-accent-purple);
+  --color-accent-purple-deep: var(--cc-color-accent-purple-deep);
+  --color-accent-pink: var(--cc-color-accent-pink);
+  --color-accent-orange: var(--cc-color-accent-orange);
+  --color-accent-orange-deep: var(--cc-color-accent-orange-deep);
+  --color-accent-teal: var(--cc-color-accent-teal);
+  --color-accent-green: var(--cc-color-accent-green);
+  --color-accent-brown: var(--cc-color-accent-brown);
+  --spacing-xxs: var(--cc-space-xxs);
+  --spacing-xs: var(--cc-space-xs);
+  --spacing-sm: var(--cc-space-sm);
+  --spacing-md: var(--cc-space-md);
+  --spacing-lg: var(--cc-space-lg);
+  --spacing-xl: var(--cc-space-xl);
+  --spacing-xxl: var(--cc-space-xxl);
+}
+
+@media (max-width: 600px) {
+  :root {
+    --cc-type-display-1-size: 48px;
+    --cc-type-display-1-tracking: -1.5px;
+    --cc-type-display-2-size: 42px;
+    --cc-type-display-2-tracking: -1.25px;
+    --cc-type-heading-1-size: 34px;
+  }
+}

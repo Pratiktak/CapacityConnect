@@ -1,0 +1,5 @@
+import RoleLayout from './RoleLayout.jsx'
+
+const AdminLayout = () => <RoleLayout role="Admin" navigation={[{ to: '/admin', label: 'Overview', icon: '⌂' }, { to: '/admin/users', label: 'Users', icon: '◉' }, { to: '/admin/trainers', label: 'Trainers', icon: '♢' }, { to: '/admin/courses', label: 'Courses', icon: '□' }, { to: '/admin/enrollments', label: 'Enrollments', icon: '↔' }, { to: '/admin/requirements', label: 'Requirements', icon: '≡' }, { to: '/admin/master-data', label: 'Master data', icon: '◆' }, { to: '/admin/reports', label: 'Reports', icon: '▥' }, { to: '/admin/announcements', label: 'Announcements', icon: '◌' }, { to: '/admin/achievements', label: 'Achievements', icon: '✦' }, { to: '/admin/cleanup', label: 'Cleanup', icon: '⌁' }, { to: '/admin/certificates', label: 'Certificates', icon: '◇' }, { to: '/admin/feedback', label: 'Feedback', icon: '✦' }, { to: '/notifications', label: 'Notifications', icon: '♢' }, { to: '/account', label: 'Account', icon: '○' }]} />
+
+export default AdminLayout
