@@ -7,7 +7,10 @@ const Progress = require("../models/progress.model.js");
 const Assessment = require("../models/assessment.model.js");
 const AssessmentAttempt = require("../models/assessmentAttempt.model.js");
 const Enrollment = require("../models/enrollment.model.js");
-const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
+const {
+    calculateCourseCompletion,
+    recalculateCourseCompletionForEnrollments,
+} = require("../services/courseCompletion.service.js");
 const LearningResource = require("../models/learningResource.model.js");
 const { createCleanupTask, processOneCleanupTask } =
     require("../services/cloudinaryCleanup.service.js");
@@ -224,8 +227,13 @@ const publishCourseTopic = async (req, res) => {
         }
 
         // Publish topic
+        const wasPublished = topic.status === "published";
         topic.status = "published";
         await topic.save();
+
+        if (!wasPublished) {
+            await recalculateCourseCompletionForEnrollments(course._id);
+        }
 
         return res.status(200).json({
             success: true,
@@ -278,13 +286,7 @@ const topicHasProgressOrAttempts = async (topic, courseModule) => {
 };
 
 const recalculatePublishedTopicChanges = async (courseId) => {
-    const enrollments = await Enrollment.find({
-        course: courseId,
-        status: { $in: ["enrolled", "completed"] },
-    }).select("trainee");
-    for (const enrollment of enrollments) {
-        await calculateCourseCompletion(courseId, enrollment.trainee);
-    }
+    return recalculateCourseCompletionForEnrollments(courseId);
 };
 
 const updateTrainerTopic = async (req, res) => {

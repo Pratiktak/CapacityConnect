@@ -10,7 +10,10 @@ const LearningResource = require("../models/learningResource.model.js");
 const { createCleanupTask, processOneCleanupTask } =
     require("../services/cloudinaryCleanup.service.js");
 const Enrollment = require("../models/enrollment.model.js");
-const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
+const {
+    calculateCourseCompletion,
+    recalculateCourseCompletionForEnrollments,
+} = require("../services/courseCompletion.service.js");
 
 // Create a module within a course owned by the logged-in trainer
 const createCourseModule = async (req, res) => {
@@ -183,9 +186,13 @@ const publishCourseModule = async (req, res) => {
             });
         }
 
-        // Publish module
+        const wasPublished = courseModule.status === "published";
         courseModule.status = "published";
         await courseModule.save();
+
+        if (!wasPublished) {
+            await recalculateCourseCompletionForEnrollments(course._id);
+        }
 
         return res.status(200).json({
             success: true,

@@ -206,6 +206,19 @@ const calculateCourseCompletion = async (courseId, traineeId) => {
     throw new Error("Course completion changed concurrently; retry required");
 };
 
+const recalculateCourseCompletionForEnrollments = async (courseId) => {
+    const enrollments = await Enrollment.find({
+        course: courseId,
+        status: { $in: ["enrolled", "completed"] },
+    }).select("trainee");
+
+    const traineeIds = new Set(enrollments.map((enrollment) => enrollment.trainee.toString()));
+    for (const traineeId of traineeIds) {
+        await calculateCourseCompletion(courseId, traineeId);
+    }
+};
+
 module.exports = {
     calculateCourseCompletion,
+    recalculateCourseCompletionForEnrollments,
 };
