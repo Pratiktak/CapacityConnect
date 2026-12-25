@@ -1,0 +1,319 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+
+const TrainingRequirement = require("../../src/models/traningRequirement.model.js");
+const TrainerProfile = require("../../src/models/trainerProfile.model.js");
+const TrainerMatch = require("../../src/models/trainerMatch.model.js");
+const User = require("../../src/models/user.model.js");
+const Notification = require("../../src/models/notification.model.js");
+const { DEFAULT_SCORING_WEIGHTS } = require("../../src/utils/scoringWeights.js");
+const {
+    updateTrainerMatchStatus,
+    selectTrainer,
+} = require("../../src/controllers/trainerSelection.controller.js");
+
+const requirementId = "64a000000000000000000010";
+const trainerId = "64a000000000000000000011";
+
+const baseRequirement = () => ({
+    _id: requirementId,
+    title: "Safety training",
+    status: "open",
+    assignedTrainer: null,
+    requiredSkills: [{
+        name: "Safety",
+        minimumProficiency: "advanced",
+        isMandatory: true,
+    }],
+    requiredQualifications: [],
+    mandatoryQualifications: [],
+    requiredCertifications: [],
+    mandatoryCertifications: [],
+    minimumCompetencyLevel: { level: "beginner", isMandatory: false },
+    minimumIndustryExperience: 0,
+    minimumIndustryExperienceMandatory: false,
+    minimumTeachingExperience: 0,
+    minimumTeachingExperienceMandatory: false,
+    scoringWeights: DEFAULT_SCORING_WEIGHTS,
+    save: async function () { return this; },
+});
+
+const baseTrainer = () => ({
+    _id: trainerId,
+    role: "trainer",
+    emailStatus: "verified",
+    approvalStatus: "approved",
+    accountStatus: "active",
+});
+
+const qualifiedProfile = () => ({
+    userId: trainerId,
+    skills: [{ name: "Safety", proficiency: "expert" }],
+    qualifications: [],
+    certificates: [],
+    documents: [],
+    industryExperience: 0,
+    teachingExperience: 0,
+});
+
+const createMatch = (overrides = {}) => ({
+    _id: "64a000000000000000000012",
+    trainingRequirement: requirementId,
+    trainer: trainerId,
+    isEligible: true,
+    status: "matched",
+    save: async function () { return this; },
+    ...overrides,
+});
+
+const response = () => ({
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+});
+
+const query = (value) => ({
+    session() { return Promise.resolve(value); },
+    then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); },
+});
+
+const installReads = ({ requirement, trainer, profile, match }) => {
+    const originals = {
+        requirementFindById: TrainingRequirement.findById,
+        requirementFindOne: TrainingRequirement.findOne,
+        matchFindOne: TrainerMatch.findOne,
+        userFindById: User.findById,
+        profileFindOne: TrainerProfile.findOne,
+    };
+
+    TrainingRequirement.findById = () => query(requirement);
+    TrainerMatch.findOne = () => query(match);
+    User.findById = () => ({
+        select: () => query(trainer),
+    });
+    TrainerProfile.findOne = () => query(profile);
+
+    return () => {
+        TrainingRequirement.findById = originals.requirementFindById;
+        TrainingRequirement.findOne = originals.requirementFindOne;
+        TrainerMatch.findOne = originals.matchFindOne;
+        User.findById = originals.userFindById;
+        TrainerProfile.findOne = originals.profileFindOne;
+    };
+};
+
+test("fresh profile changes prevent shortlisting a stale eligible match", async () => {
+    const requirement = baseRequirement();
+    const match = createMatch();
+    const profile = qualifiedProfile();
+    const restore = installReads({ requirement, trainer: baseTrainer(), profile, match });
+
+    try {
+        profile.skills = [];
+        const res = response();
+        await updateTrainerMatchStatus({
+            params: { requirementId, trainerId },
+            body: { status: "shortlisted" },
+        }, res);
+
+        assert.equal(res.statusCode, 400);
+        assert.equal(match.isEligible, false);
+        assert.match(res.body.failedConditions[0], /Required skill: Safety/);
+    } finally {
+        restore();
+    }
+});
+
+test("requirement changes and rejected required evidence prevent stale shortlisting", async () => {
+    const requirement = baseRequirement();
+    requirement.mandatoryCertifications = ["First Aid"];
+    requirement.requiredCertifications = ["First Aid"];
+    const match = createMatch();
+    const profile = qualifiedProfile();
+    profile.certificates = [{
+        title: "First Aid",
+        document: "64a000000000000000000099",
+        expiryDate: "2030-01-01",
+    }];
+    profile.documents = [{
+        _id: "64a000000000000000000099",
+        verificationStatus: "rejected",
+    }];
+    const restore = installReads({ requirement, trainer: baseTrainer(), profile, match });
+
+    try {
+        requirement.requiredSkills = [{
+            name: "Missing after edit",
+            minimumProficiency: "advanced",
+            isMandatory: true,
+        }];
+        const res = response();
+        await updateTrainerMatchStatus({
+            params: { requirementId, trainerId },
+            body: { status: "shortlisted" },
+        }, res);
+
+        assert.equal(res.statusCode, 400);
+        assert.equal(match.isEligible, false);
+        assert.ok(res.body.failedConditions.length > 0);
+    } finally {
+        restore();
+    }
+});
+
+test("an ineligible trainer can still be rejected after fresh recalculation", async () => {
+    const requirement = baseRequirement();
+    const match = createMatch({ isEligible: true, status: "shortlisted" });
+    const profile = qualifiedProfile();
+    profile.skills = [];
+    const restore = installReads({ requirement, trainer: baseTrainer(), profile, match });
+
+    try {
+        const res = response();
+        await updateTrainerMatchStatus({
+            params: { requirementId, trainerId },
+            body: { status: "rejected" },
+        }, res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(match.isEligible, false);
+        assert.equal(match.status, "rejected");
+    } finally {
+        restore();
+    }
+});
+
+test("an expired required certificate invalidates a previously eligible match", async () => {
+    const requirement = baseRequirement();
+    requirement.requiredCertifications = ["First Aid"];
+    requirement.mandatoryCertifications = ["First Aid"];
+    const match = createMatch();
+    const profile = qualifiedProfile();
+    profile.certificates = [{
+        title: "First Aid",
+        document: "64a000000000000000000099",
+        expiryDate: "2020-01-01",
+    }];
+    profile.documents = [{
+        _id: "64a000000000000000000099",
+        verificationStatus: "verified",
+        expiryDate: "2030-01-01",
+    }];
+    const restore = installReads({ requirement, trainer: baseTrainer(), profile, match });
+
+    try {
+        const res = response();
+        await updateTrainerMatchStatus({
+            params: { requirementId, trainerId },
+            body: { status: "shortlisted" },
+        }, res);
+
+        assert.equal(res.statusCode, 400);
+        assert.equal(match.isEligible, false);
+        assert.match(res.body.failedConditions.join(" "), /Certification: First Aid/);
+    } finally {
+        restore();
+    }
+});
+
+test("an eligible trainer can be shortlisted and selected after fresh validation", async () => {
+    const requirement = baseRequirement();
+    const match = createMatch();
+    const profile = qualifiedProfile();
+    const restoreReads = installReads({ requirement, trainer: baseTrainer(), profile, match });
+    const originalUserFind = User.find;
+    const originalNotificationFind = Notification.find;
+    User.find = () => ({
+        select: () => ({ lean: async () => [] }),
+    });
+    Notification.find = () => ({
+        select: () => ({ lean: async () => [] }),
+    });
+
+    try {
+        const shortlistResponse = response();
+        await updateTrainerMatchStatus({
+            params: { requirementId, trainerId },
+            body: { status: "shortlisted" },
+        }, shortlistResponse);
+        assert.equal(shortlistResponse.statusCode, 200);
+        assert.equal(match.status, "shortlisted");
+        assert.equal(match.isEligible, true);
+
+        TrainingRequirement.findOne = () => query(requirement);
+        const originalStartSession = mongoose.startSession;
+        mongoose.startSession = async () => ({
+            async withTransaction(callback) { await callback(); },
+            async endSession() {},
+        });
+        try {
+            const selectResponse = response();
+            await selectTrainer({ params: { requirementId, trainerId } }, selectResponse);
+            assert.equal(selectResponse.statusCode, 200);
+            assert.equal(match.status, "selected");
+            assert.equal(requirement.status, "assigned");
+            assert.equal(requirement.assignedTrainer, trainerId);
+        } finally {
+            mongoose.startSession = originalStartSession;
+        }
+    } finally {
+        User.find = originalUserFind;
+        Notification.find = originalNotificationFind;
+        restoreReads();
+    }
+});
+
+test("selection refreshes and commits ineligible state, returning 409", async () => {
+    const requirement = baseRequirement();
+    const match = createMatch({ isEligible: true, status: "shortlisted" });
+    const profile = qualifiedProfile();
+    profile.skills = [];
+    const restoreReads = installReads({ requirement, trainer: baseTrainer(), profile, match });
+    TrainingRequirement.findOne = () => query(requirement);
+    const originalStartSession = mongoose.startSession;
+    mongoose.startSession = async () => ({
+        async withTransaction(callback) { await callback(); },
+        async endSession() {},
+    });
+
+    try {
+        const res = response();
+        await selectTrainer({ params: { requirementId, trainerId } }, res);
+
+        assert.equal(res.statusCode, 409);
+        assert.equal(match.isEligible, false);
+        assert.equal(match.status, "shortlisted");
+        assert.match(res.body.message, /no longer eligible/);
+        assert.equal(requirement.status, "open");
+        assert.equal(requirement.assignedTrainer, null);
+    } finally {
+        mongoose.startSession = originalStartSession;
+        restoreReads();
+    }
+});
+
+test("suspended trainers cannot be shortlisted even when the saved match is eligible", async () => {
+    const requirement = baseRequirement();
+    const match = createMatch();
+    const restore = installReads({
+        requirement,
+        trainer: { ...baseTrainer(), accountStatus: "suspended" },
+        profile: qualifiedProfile(),
+        match,
+    });
+
+    try {
+        const res = response();
+        await updateTrainerMatchStatus({
+            params: { requirementId, trainerId },
+            body: { status: "shortlisted" },
+        }, res);
+
+        assert.equal(res.statusCode, 400);
+        assert.equal(match.isEligible, false);
+        assert.match(res.body.failedConditions.join(" "), /not active/);
+    } finally {
+        restore();
+    }
+});
