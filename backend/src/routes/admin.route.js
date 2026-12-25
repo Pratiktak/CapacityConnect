@@ -116,14 +116,18 @@ const {
     completionReportValidator,
     traineePerformanceValidator,
 } = require("../validators/adminReports.validator.js");
+const {
+    trainerMatchLimiter,
+    adminReportsLimiter,
+} = require("../middleware/userRateLimit.middleware.js");
 
 const router = express.Router();
 
-router.get("/reports/courses", protectRoute, authorizeRoles("admin"), courseReportValidator, validate, getCourseReport);
-router.get("/reports/enrollments", protectRoute, authorizeRoles("admin"), enrollmentReportValidator, validate, getEnrollmentReport);
-router.get("/reports/assessments", protectRoute, authorizeRoles("admin"), assessmentReportValidator, validate, getAssessmentReport);
-router.get("/reports/completion", protectRoute, authorizeRoles("admin"), completionReportValidator, validate, getCompletionReport);
-router.get("/trainees/:traineeId/performance", protectRoute, authorizeRoles("admin"), traineePerformanceValidator, validate, getTraineePerformance);
+router.get("/reports/courses", protectRoute, authorizeRoles("admin"), adminReportsLimiter, courseReportValidator, validate, getCourseReport);
+router.get("/reports/enrollments", protectRoute, authorizeRoles("admin"), adminReportsLimiter, enrollmentReportValidator, validate, getEnrollmentReport);
+router.get("/reports/assessments", protectRoute, authorizeRoles("admin"), adminReportsLimiter, assessmentReportValidator, validate, getAssessmentReport);
+router.get("/reports/completion", protectRoute, authorizeRoles("admin"), adminReportsLimiter, completionReportValidator, validate, getCompletionReport);
+router.get("/trainees/:traineeId/performance", protectRoute, authorizeRoles("admin"), adminReportsLimiter, traineePerformanceValidator, validate, getTraineePerformance);
 
 router.get(
     "/certificates",
@@ -262,7 +266,7 @@ router.patch(
 );
 
 // Get trainers matching traning-requirements
-router.get("/training-requirements/:requirementId/matches", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), validate, getTrainerMatchesController);
+router.get("/training-requirements/:requirementId/matches", protectRoute, authorizeRoles("admin"), trainerMatchLimiter, param("requirementId").isMongoId(), validate, getTrainerMatchesController);
 // Get saved trainer matches for a training requirement
 router.get("/training-requirements/:requirementId/saved-matches", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), validate, getSavedTrainerMatches);
 
