@@ -236,7 +236,9 @@ const runCsrf = (method, origin, token) => new Promise((resolve, reject) => {
 
 test("CSRF protection accepts only a valid token from a trusted origin", async () => {
     const originalClientUrl = process.env.CLIENT_URL;
+    const originalJwtSecret = process.env.JWT_SECRET;
     process.env.CLIENT_URL = "https://frontend.example";
+    process.env.JWT_SECRET = "security-hardening-csrf-test-secret";
     try {
         const token = createCsrfToken();
         assert.equal(verifyCsrfToken(token), true);
@@ -247,6 +249,8 @@ test("CSRF protection accepts only a valid token from a trusted origin", async (
         assert.equal((await runCsrf("GET", "https://attacker.example", undefined)).continued, true);
     } finally {
         process.env.CLIENT_URL = originalClientUrl;
+        if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+        else process.env.JWT_SECRET = originalJwtSecret;
     }
 });
 

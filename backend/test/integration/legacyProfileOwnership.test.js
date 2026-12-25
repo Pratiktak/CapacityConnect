@@ -17,7 +17,7 @@ const { createCsrfToken } = require("../../src/utils/token.js");
 let server;
 let users;
 
-const request = (method, path, body, cookie) => new Promise((resolve, reject) => {
+const request = (method, path, body, cookie, origin = process.env.CLIENT_URL) => new Promise((resolve, reject) => {
     const payload = body === undefined ? "" : JSON.stringify(body);
     const headers = {};
     if (body !== undefined) {
@@ -26,7 +26,7 @@ const request = (method, path, body, cookie) => new Promise((resolve, reject) =>
     }
     if (cookie) headers.cookie = cookie;
     if (cookie && ["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
-        headers.origin = process.env.CLIENT_URL;
+        if (origin !== undefined) headers.origin = origin;
         headers["x-csrf-token"] = createCsrfToken();
     }
 
