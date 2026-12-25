@@ -24,6 +24,7 @@ const {
 } = require("../../src/services/credentialOperation.service.js");
 
 const TEST_DATABASE_PREFIX = "capacity_connect_stage2_test_";
+const FAILPOINT_APP_NAME = `cc-credential-failpoint-${process.pid}`;
 const wait = (milliseconds) =>
     new Promise((resolve) => setTimeout(resolve, milliseconds));
 
@@ -123,7 +124,10 @@ const startDisposableReplicaSet = async () => {
         usingExternalReplicaSet = true;
         testDatabaseName = `${TEST_DATABASE_PREFIX}${crypto.randomUUID().replaceAll("-", "")}`;
         connectionUri = uriForDatabase(externalUri, testDatabaseName);
-        await mongoose.connect(connectionUri, { serverSelectionTimeoutMS: 10000 });
+        await mongoose.connect(connectionUri, {
+            serverSelectionTimeoutMS: 10000,
+            appName: FAILPOINT_APP_NAME,
+        });
         await waitForPrimary();
         await Promise.all([
             TrainerProfile.createIndexes(),
@@ -204,7 +208,10 @@ const startDisposableReplicaSet = async () => {
         await directClient.close();
     }
 
-    await mongoose.connect(connectionUri, { serverSelectionTimeoutMS: 10000 });
+    await mongoose.connect(connectionUri, {
+        serverSelectionTimeoutMS: 10000,
+        appName: FAILPOINT_APP_NAME,
+    });
     await waitForPrimary();
     await Promise.all([
         TrainerProfile.createIndexes(),
@@ -855,6 +862,7 @@ test("credential state transitions are atomic on a disposable MongoDB replica se
                 failCommands: ["insert"],
                 errorCode: 2,
                 errorMsg: "injected cleanup-task insert failure",
+                appName: FAILPOINT_APP_NAME,
             },
         });
 
