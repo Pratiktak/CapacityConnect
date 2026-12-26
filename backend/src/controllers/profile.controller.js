@@ -76,11 +76,11 @@ const updateTrainerProfile = async (req, res) => {
 
     const hasProfileImageUpdate = Object.prototype.hasOwnProperty.call(req.body, "profileImage");
 
-    const profile = await TrainerProfile.findOneAndUpdate(
+    const profile = await TraineeProfile.findOneAndUpdate(
         { userId: req.user._id },
-        { $set: update },
+        { $set: profileUpdate },
         { returnDocument: "after", runValidators: true }
-    );
+    ).populate("userId", "fullName email role approvalStatus accountStatus profileImage");
 
     if (!profile) {
         return res.status(404).json({
