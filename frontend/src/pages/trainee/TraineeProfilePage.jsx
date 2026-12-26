@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getApiErrorMessage } from '../../api/client.js'
 import { getTraineeProfile, removeTraineeProfileImage, updateTraineeProfile, uploadTraineeProfileImage } from '../../api/trainee.js'
 import Button from '../../components/ui/Button.jsx'
@@ -49,6 +49,11 @@ const TraineeProfilePage = () => {
   const [imageBusy, setImageBusy] = useState(false)
   const [imageError, setImageError] = useState('')
   const setProfileImage = useAuthStore((state) => state.setProfileImage)
+  const successTimerRef = useRef(null)
+
+  useEffect(() => () => {
+    if (successTimerRef.current) window.clearTimeout(successTimerRef.current)
+  }, [])
 
   const loadProfile = useCallback(async () => {
     setIsLoading(true)
@@ -135,10 +140,20 @@ const TraineeProfilePage = () => {
 
     try {
       const response = await updateTraineeProfile(payload)
-      const updatedProfile = response.data?.data || profile
-      setProfile(updatedProfile)
+      const updatedProfile = response.data?.data
+      setProfile((previous) => ({
+        ...previous,
+        ...updatedProfile,
+        userId: typeof updatedProfile?.userId === 'object'
+          ? updatedProfile.userId
+          : previous?.userId,
+      }))
       setForm(toForm(updatedProfile))
       setFeedback({ error: '', success: response.data?.message || 'Profile updated successfully.' })
+      if (successTimerRef.current) window.clearTimeout(successTimerRef.current)
+      successTimerRef.current = window.setTimeout(() => {
+        setFeedback((current) => ({ ...current, success: '' }))
+      }, 4000)
     } catch (requestError) {
       setFeedback({ error: getApiErrorMessage(requestError), success: '' })
     } finally {
@@ -153,14 +168,9 @@ const TraineeProfilePage = () => {
 
   return (
     <div className="cc-page-stack">
-      <PageHeader eyebrow="Trainee account" title="Profile" description="Manage the profile information used across your trainee experience." />
+      <PageHeader title="Profile" description="Manage the profile information used across your trainee experience." />
       <Card>
-        <ProfileImageControls profileImage={account.profileImage} fullName={account.fullName} isBusy={imageBusy} error={imageError} onUpload={handleImageUpload} onRemove={handleImageRemove} />
-        <div className="cc-profile-account-grid">
-          <div><span className="cc-type-caption cc-dashboard-stat-label">Full name</span><strong className="cc-type-body-md">{account.fullName || 'Not available'}</strong></div>
-          <div><span className="cc-type-caption cc-dashboard-stat-label">Email</span><strong className="cc-type-body-md">{account.email || 'Not available'}</strong></div>
-          <div><span className="cc-type-caption cc-dashboard-stat-label">Account status</span><strong className="cc-type-body-md">{account.accountStatus || 'Not available'}</strong></div>
-        </div>
+        <ProfileImageControls profileImage={account.profileImage} fullName={account.fullName} email={account.email} status={account.accountStatus || 'Not available'} statusTone={account.accountStatus === 'active' ? 'success' : 'danger'} isBusy={imageBusy} error={imageError} onUpload={handleImageUpload} onRemove={handleImageRemove} />
       </Card>
 
       <Card>
@@ -192,7 +202,7 @@ const TraineeProfilePage = () => {
             {form.skills.map((item, index) => (
               <div className="cc-profile-repeatable cc-profile-skill-row" key={`skill-${index}`}>
                 <label className="cc-auth-field"><span className="cc-type-caption cc-auth-label">Skill name *</span><input className="cc-text-input cc-auth-input" value={item.name} onChange={(event) => updateCollection('skills', index, 'name', event.target.value)} minLength="2" maxLength="80" required /></label>
-                <label className="cc-auth-field"><span className="cc-type-caption cc-auth-label">Proficiency</span><select className="cc-text-input cc-auth-input" value={item.proficiency} onChange={(event) => updateCollection('skills', index, 'proficiency', event.target.value)}><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option><option value="expert">Expert</option></select></label>
+                <label className="cc-auth-field"><span className="cc-type-caption cc-auth-label pr-2">Proficiency</span><select className="cc-text-input cc-auth-input" value={item.proficiency} onChange={(event) => updateCollection('skills', index, 'proficiency', event.target.value)}><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option><option value="expert">Expert</option></select></label>
                 <Button variant="utility" type="button" onClick={() => removeCollectionItem('skills', index)}>Remove</Button>
               </div>
             ))}
