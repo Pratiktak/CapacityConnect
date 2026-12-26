@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getApiErrorMessage } from '../../api/client.js'
-import { getTraineeProfile, updateTraineeProfile } from '../../api/trainee.js'
+import { getTraineeProfile, removeTraineeProfileImage, updateTraineeProfile, uploadTraineeProfileImage } from '../../api/trainee.js'
 import Button from '../../components/ui/Button.jsx'
 import Card from '../../components/ui/Card.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import FormFeedback from '../../components/auth/FormFeedback.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
 import PageHeader from '../../components/ui/PageHeader.jsx'
+import ProfileImageControls from '../../components/account/ProfileImageControls.jsx'
+import { useAuthStore } from '../../stores/auth.store.js'
 
 const emptyForm = {
   phone: '',
@@ -44,6 +46,9 @@ const TraineeProfilePage = () => {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState({ error: '', success: '' })
+  const [imageBusy, setImageBusy] = useState(false)
+  const [imageError, setImageError] = useState('')
+  const setProfileImage = useAuthStore((state) => state.setProfileImage)
 
   const loadProfile = useCallback(async () => {
     setIsLoading(true)
@@ -65,6 +70,37 @@ const TraineeProfilePage = () => {
   }, [loadProfile])
 
   const updateField = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
+
+  const handleImageUpload = async (file) => {
+    setImageError('')
+    setImageBusy(true)
+    try {
+      const body = new FormData()
+      body.append('file', file)
+      const response = await uploadTraineeProfileImage(body)
+      const image = response.data?.data?.profileImage || ''
+      setProfile((current) => ({ ...current, userId: { ...(current?.userId || {}), profileImage: image } }))
+      setProfileImage(image)
+    } catch (requestError) {
+      setImageError(getApiErrorMessage(requestError))
+    } finally {
+      setImageBusy(false)
+    }
+  }
+
+  const handleImageRemove = async () => {
+    setImageError('')
+    setImageBusy(true)
+    try {
+      await removeTraineeProfileImage()
+      setProfile((current) => ({ ...current, userId: { ...(current?.userId || {}), profileImage: '' } }))
+      setProfileImage('')
+    } catch (requestError) {
+      setImageError(getApiErrorMessage(requestError))
+    } finally {
+      setImageBusy(false)
+    }
+  }
 
   const updateCollection = (collection, index, field, value) => {
     setForm((current) => ({
@@ -119,6 +155,7 @@ const TraineeProfilePage = () => {
     <div className="cc-page-stack">
       <PageHeader eyebrow="Trainee account" title="Profile" description="Manage the profile information used across your trainee experience." />
       <Card>
+        <ProfileImageControls profileImage={account.profileImage} fullName={account.fullName} isBusy={imageBusy} error={imageError} onUpload={handleImageUpload} onRemove={handleImageRemove} />
         <div className="cc-profile-account-grid">
           <div><span className="cc-type-caption cc-dashboard-stat-label">Full name</span><strong className="cc-type-body-md">{account.fullName || 'Not available'}</strong></div>
           <div><span className="cc-type-caption cc-dashboard-stat-label">Email</span><strong className="cc-type-body-md">{account.email || 'Not available'}</strong></div>

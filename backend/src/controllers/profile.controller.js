@@ -6,6 +6,7 @@ const Skill = require("../models/skill.model.js");
 const Competency = require("../models/competency.model.js");
 const {
     uploadAuthenticatedFile,
+    uploadPublicImage,
     getAuthenticatedDocumentUrl,
     deleteAuthenticatedFile,
     generateAuthenticatedPublicId,
@@ -21,6 +22,25 @@ const {
     markCloudinaryUploaded,
     markProfileSaveInProgress,
 } = require("../services/cloudinaryCleanup.service.js");
+
+const profileImageCleanupReason = "profile_image_replacement";
+const profileImageRemovalReason = "profile_image_removal";
+
+const createProfileImageCleanupIntent = async (userId, user) => {
+    if (!user?.profileImagePublicId) return null;
+    return createCleanupTask({
+        publicId: user.profileImagePublicId,
+        resourceType: "image",
+        reason: profileImageCleanupReason,
+        trainerId: userId,
+        armed: false,
+    });
+};
+
+const armProfileImageCleanup = async (task) => {
+    if (task?._id) await armCleanupTask(task._id);
+};
+
 const {
     serializeTrainerDocument,
     serializeTrainerProfile,
@@ -45,7 +65,7 @@ const getTrainerProfile = async (req, res) => {
 };
 
 const updateTrainerProfile = async (req, res) => {
-    const allowed = ["phone", "bio", "industryExperience", "teachingExperience", "profileImage"];
+    const allowed = ["phone", "bio", "industryExperience", "teachingExperience"];
     const update = {};
 
     for (const field of allowed) {
@@ -53,6 +73,8 @@ const updateTrainerProfile = async (req, res) => {
             update[field] = req.body[field];
         }
     }
+
+    const hasProfileImageUpdate = Object.prototype.hasOwnProperty.call(req.body, "profileImage");
 
     const profile = await TrainerProfile.findOneAndUpdate(
         { userId: req.user._id },
@@ -67,12 +89,16 @@ const updateTrainerProfile = async (req, res) => {
         });
     }
 
-    if (Object.prototype.hasOwnProperty.call(update, "profileImage")) {
-        await User.findByIdAndUpdate(
-            req.user._id,
-            { $set: { profileImage: update.profileImage } },
-            { runValidators: true }
-        );
+    if (hasProfileImageUpdate) {
+        const previousUser = await User.findOneAndUpdate(
+            { _id: req.user._id },
+            { $set: { profileImage: req.body.profileImage }, $unset: { profileImagePublicId: 1 } },
+            { runValidators: true, returnDocument: "before" }
+        ).select("+profileImagePublicId profileImage");
+        if (previousUser?.profileImagePublicId && previousUser.profileImage !== req.body.profileImage) {
+            const oldImageTask = await createProfileImageCleanupIntent(req.user._id, previousUser);
+            await armProfileImageCleanup(oldImageTask);
+        }
     }
 
     return res.status(200).json({
@@ -109,15 +135,16 @@ const updateTraineeProfile = async (req, res) => {
         "skills",
         "workExperience",
         "learningGoals",
-        "profileImage",
     ];
     const profileUpdate = {};
 
     for (const field of allowed) {
-        if (Object.prototype.hasOwnProperty.call(req.body, field) && field !== "profileImage") {
+        if (Object.prototype.hasOwnProperty.call(req.body, field)) {
             profileUpdate[field] = req.body[field];
         }
     }
+
+    const hasProfileImageUpdate = Object.prototype.hasOwnProperty.call(req.body, "profileImage");
 
     if (Array.isArray(profileUpdate.skills)) {
         for (const traineeSkill of profileUpdate.skills) {
@@ -179,12 +206,16 @@ const updateTraineeProfile = async (req, res) => {
         });
     }
 
-    if (Object.prototype.hasOwnProperty.call(req.body, "profileImage")) {
-        await User.findByIdAndUpdate(
-            req.user._id,
-            { $set: { profileImage: req.body.profileImage } },
-            { runValidators: true }
-        );
+    if (hasProfileImageUpdate) {
+        const previousUser = await User.findOneAndUpdate(
+            { _id: req.user._id },
+            { $set: { profileImage: req.body.profileImage }, $unset: { profileImagePublicId: 1 } },
+            { runValidators: true, returnDocument: "before" }
+        ).select("+profileImagePublicId profileImage");
+        if (previousUser?.profileImagePublicId && previousUser.profileImage !== req.body.profileImage) {
+            const oldImageTask = await createProfileImageCleanupIntent(req.user._id, previousUser);
+            await armProfileImageCleanup(oldImageTask);
+        }
     }
 
     return res.status(200).json({
@@ -192,6 +223,106 @@ const updateTraineeProfile = async (req, res) => {
         message: "Trainee profile updated successfully",
         data: profile,
     });
+};
+
+const uploadProfileImage = async (req, res) => {
+    if (!req.file) {
+        return res.status(400).json({ success: false, message: "A profile image is required" });
+    }
+
+    let compensationTask = null;
+    let cloudinaryUploaded = false;
+    const newPublicId = generateAuthenticatedPublicId(req.file.originalname);
+
+    try {
+        compensationTask = await createCleanupTask({
+            publicId: newPublicId,
+            resourceType: "image",
+            reason: "profile_image_upload_compensation",
+            trainerId: req.user._id,
+            armed: false,
+        });
+
+        const uploadResult = await uploadPublicImage(
+            req.file.buffer,
+            req.file.originalname,
+            newPublicId
+        );
+        cloudinaryUploaded = true;
+        await markCloudinaryUploaded(compensationTask._id);
+
+        const previousUser = await User.findOneAndUpdate(
+            { _id: req.user._id },
+            {
+                $set: {
+                    profileImage: uploadResult.secure_url || uploadResult.url,
+                    profileImagePublicId: uploadResult.public_id || newPublicId,
+                },
+            },
+            { returnDocument: "before", runValidators: true }
+        ).select("+profileImagePublicId profileImage");
+
+        if (!previousUser) throw new Error("User not found");
+        await completeCleanupTask(compensationTask._id);
+        if (previousUser.profileImagePublicId) {
+            try {
+                const oldImageTask = await createProfileImageCleanupIntent(req.user._id, previousUser);
+                await armProfileImageCleanup(oldImageTask);
+            } catch (cleanupError) {
+                console.error("Previous profile image cleanup task creation failed");
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile image updated successfully",
+            data: { profileImage: uploadResult.secure_url || uploadResult.url || "" },
+        });
+    } catch (error) {
+        if (compensationTask && cloudinaryUploaded) {
+            await armCleanupTask(compensationTask._id);
+            await processOneCleanupTask().catch(() => undefined);
+        }
+        if (isCloudinaryUploadError(error)) {
+            return res.status(error.statusCode || 502).json({
+                success: false,
+                message: "Profile image upload failed",
+            });
+        }
+        console.error("Profile image update failed:", error.message);
+        return res.status(500).json({ success: false, message: "Failed to update profile image" });
+    }
+};
+
+const removeProfileImage = async (req, res) => {
+    let cleanupTask = null;
+    try {
+        const previousUser = await User.findOneAndUpdate(
+            { _id: req.user._id },
+            { $set: { profileImage: "" }, $unset: { profileImagePublicId: 1 } },
+            { returnDocument: "before", runValidators: true }
+        ).select("+profileImagePublicId profileImage");
+        if (!previousUser) throw new Error("User not found");
+        if (previousUser.profileImagePublicId) {
+            cleanupTask = await createCleanupTask({
+                publicId: previousUser.profileImagePublicId,
+                resourceType: "image",
+                reason: profileImageRemovalReason,
+                trainerId: req.user._id,
+                armed: false,
+            });
+        }
+        if (cleanupTask) await armCleanupTask(cleanupTask._id);
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile image removed",
+            data: { profileImage: "" },
+        });
+    } catch (error) {
+        console.error("Profile image removal failed:", error.message);
+        return res.status(500).json({ success: false, message: "Failed to remove profile image" });
+    }
 };
 
 const subresourceConfig = {
@@ -1053,6 +1184,8 @@ module.exports = {
     updateTrainerProfile,
     getTraineeProfile,
     updateTraineeProfile,
+    uploadProfileImage,
+    removeProfileImage,
     addSubresource,
     updateSubresource,
     deleteSubresource,

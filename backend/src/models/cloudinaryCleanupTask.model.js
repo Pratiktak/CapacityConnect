@@ -26,9 +26,12 @@ const cloudinaryCleanupTaskSchema = new mongoose.Schema(
             type: String,
             enum: [
                 "upload_compensation",
+                "profile_image_upload_compensation",
                 "document_deletion",
                 "document_replacement",
                 "resource_deletion",
+                "profile_image_replacement",
+                "profile_image_removal",
             ],
             required: true,
         },

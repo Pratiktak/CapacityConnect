@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const CloudinaryCleanupTask = require("../models/cloudinaryCleanupTask.model.js");
 const TrainerProfile = require("../models/trainerProfile.model.js");
+const User = require("../models/user.model.js");
 const {
     deleteAuthenticatedFile,
     deleteLearningResourceFile,
@@ -279,7 +280,26 @@ const processOneCleanupTask = async ({
             "documents.publicId": task.publicId,
         });
 
-        if (stillReferenced) {
+        const profileImageStillReferenced = [
+            "profile_image_upload_compensation",
+            "profile_image_replacement",
+            "profile_image_removal",
+        ].includes(task.reason)
+            ? await User.exists({
+                profileImagePublicId: task.publicId,
+            })
+            : false;
+
+        if (profileImageStillReferenced) {
+            await completeCleanupTask(task._id, leaseToken);
+            return {
+                processed: true,
+                result: "still-referenced",
+                taskId: task._id,
+            };
+        }
+
+        if (stillReferenced || profileImageStillReferenced) {
             if (task.reason === "upload_compensation") {
                 await completeCleanupTask(task._id, leaseToken);
                 return {
@@ -313,7 +333,12 @@ const processOneCleanupTask = async ({
             };
         }
 
-        const result = task.reason === "resource_deletion"
+        const result = [
+            "resource_deletion",
+            "profile_image_upload_compensation",
+            "profile_image_replacement",
+            "profile_image_removal",
+        ].includes(task.reason)
             ? await deleteLearningResourceFile({
                 publicId: task.publicId,
                 resourceType: task.resourceType,

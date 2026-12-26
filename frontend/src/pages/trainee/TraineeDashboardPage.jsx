@@ -144,7 +144,7 @@ const TraineeDashboardPage = () => {
         new Date(b.lastAccessedAt || 0).getTime() -
         new Date(a.lastAccessedAt || 0).getTime()
       ))[0] || null
-  }, [courseProgress])
+  }, [enrolledCourses])
 
   const fallbackEnrolledCourse = useMemo(
     () => [...enrolledCourses].sort((a, b) => (

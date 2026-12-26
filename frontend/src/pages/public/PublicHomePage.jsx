@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import gsap from 'gsap'
 import { getApiErrorMessage } from '../../api/client.js'
@@ -138,13 +138,13 @@ useEffect(() => {
   }
 
   const home = data || initialData
-  const counts = home.counts || {}
+  const counts = home.counts || initialData.counts
 
-  const statistics = [
+  const statistics = useMemo(() => [
     { value: getCount(counts.publishedCourses), label: 'Published courses' },
     { value: getCount(counts.trainees), label: 'Active trainees' },
     { value: getCount(counts.issuedCertificates), label: 'Certificates issued' },
-  ]
+  ], [counts])
   const hasStatistics = !isLoading && !error && statistics.some((stat) => stat.value > 0)
   const statisticValuesKey = statistics.map((stat) => stat.value).join('|')
 
@@ -347,7 +347,7 @@ useEffect(() => {
       spotlightCleanups.forEach((cleanup) => cleanup())
       animations.forEach((animation) => animation.kill())
     }
-  }, [hasStatistics, statisticValuesKey])
+  }, [hasStatistics, statisticValuesKey, statistics])
 
   return (
     <>

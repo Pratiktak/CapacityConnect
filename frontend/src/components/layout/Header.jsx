@@ -81,7 +81,7 @@ const Header = ({ onMenuToggle, breadcrumbs }) => {
         </Dropdown>
         <Dropdown
           className="cc-account-dropdown"
-          label={<span className="cc-account-trigger"><span className="cc-avatar" aria-hidden="true">{user?.fullName?.charAt(0) || '?'}</span><span className="cc-account-name">{user?.fullName || 'Account'}</span></span>}
+          label={<span className="cc-account-trigger"><span className="cc-avatar" aria-hidden="true">{user?.profileImage ? <img src={user.profileImage} alt="" /> : user?.fullName?.charAt(0) || '?'}</span><span className="cc-account-name">{user?.fullName || 'Account'}</span></span>}
           isOpen={isAccountOpen}
           onToggle={() => setAccountOpen((current) => !current)}
         >

@@ -9,7 +9,7 @@ const User = require("../../src/models/user.model.js");
 const AuthSession = require("../../src/models/authSession.model.js");
 const RevokedToken = require("../../src/models/revokedToken.model.js");
 const { hashPassword } = require("../../src/utils/password.js");
-const { loginUser, logoutUser } = require("../../src/controllers/auth.controller.js");
+const { loginUser, logoutUser, logoutAllSessions } = require("../../src/controllers/auth.controller.js");
 const { protectRoute } = require("../../src/middleware/auth.middleware.js");
 const { generateToken, verifyToken } = require("../../src/utils/token.js");
 const { connectDatabase, closeDatabase, response } = require("../helpers/testDatabase.js");
@@ -183,4 +183,50 @@ test("concurrent logout requests are idempotent", async () => {
     await Promise.all(responses.map((res) => logoutUser(requestFor(token), res)));
     assert.deepEqual(responses.map((res) => res.statusCode), [200, 200]);
     assert.equal(await AuthSession.countDocuments({ user: user._id, isRevoked: true }), 1);
+});
+
+test("logout-all revokes every session for one user only", async () => {
+    const user = await User.create({
+        fullName: "Logout All User",
+        email: "logout-all@example.com",
+        password: await hashPassword("password123"),
+        role: "trainee",
+        emailStatus: "verified",
+        approvalStatus: "approved",
+        accountStatus: "active",
+    });
+    const otherUser = await User.create({
+        fullName: "Unaffected User",
+        email: "unaffected@example.com",
+        password: await hashPassword("password123"),
+        role: "trainee",
+        emailStatus: "verified",
+        approvalStatus: "approved",
+        accountStatus: "active",
+    });
+
+    const firstLogin = response();
+    const secondLogin = response();
+    const otherLogin = response();
+    await loginUser({ body: { email: user.email, password: "password123" } }, firstLogin);
+    await loginUser({ body: { email: user.email, password: "password123" } }, secondLogin);
+    await loginUser({ body: { email: otherUser.email, password: "password123" } }, otherLogin);
+
+    const logoutAllResponse = response();
+    await logoutAllSessions({ user: { _id: user._id } }, logoutAllResponse);
+    assert.equal(logoutAllResponse.statusCode, 200);
+
+    for (const token of [firstLogin.cookies.token.value, secondLogin.cookies.token.value]) {
+        const rejected = response();
+        await protectRoute(requestFor(token), rejected, () => {});
+        assert.equal(rejected.statusCode, 401);
+    }
+
+    const unaffected = response();
+    await protectRoute(requestFor(otherLogin.cookies.token.value), unaffected, () => {});
+    assert.equal(unaffected.statusCode, 200);
+
+    const unauthenticated = response();
+    await protectRoute({ cookies: {} }, unauthenticated, () => {});
+    assert.equal(unauthenticated.statusCode, 401);
 });

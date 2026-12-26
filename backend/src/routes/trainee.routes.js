@@ -2,6 +2,9 @@ const express = require("express");
 
 const { protectRoute } = require("../middleware/auth.middleware.js");
 const authorizeRoles = require("../middleware/role.middleware.js");
+const profileImageUpload = require("../middleware/upload.middleware.js").profileImageUpload;
+const { validateUploadedFile, imageMimeTypes } = require("../middleware/upload.middleware.js");
+const { profileImageUploadLimiter } = require("../middleware/userRateLimit.middleware.js");
 const validate = require("../middleware/validate.middleware.js");
 const { query, param } = require("express-validator");
 
@@ -42,6 +45,8 @@ const {
 const {
     getTraineeProfile,
     updateTraineeProfile,
+    uploadProfileImage,
+    removeProfileImage,
 } = require("../controllers/profile.controller.js");
 const {
     traineeProfileValidator,
@@ -72,6 +77,8 @@ const mongoParam = (name) => param(name)
 
 router.get("/profile", protectRoute, authorizeRoles("trainee"), getTraineeProfile);
 router.put("/profile", protectRoute, authorizeRoles("trainee"), traineeProfileValidator, validate, updateTraineeProfile);
+router.post("/profile/image", protectRoute, authorizeRoles("trainee"), profileImageUploadLimiter, profileImageUpload.single("file"), validateUploadedFile(imageMimeTypes, "PROFILE_IMAGE_MAX_FILE_SIZE_MB"), uploadProfileImage);
+router.delete("/profile/image", protectRoute, authorizeRoles("trainee"), removeProfileImage);
 
 // Get all published courses
 router.get("/courses", protectRoute, authorizeRoles("trainee"), publishedCourseListValidator, validate, getPublishedCourses);

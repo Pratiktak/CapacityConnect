@@ -76,9 +76,12 @@ export const useAuthStore = create((set, get) => ({
     set({ isLoading: true, error: null })
 
     try {
-      await logoutAllSessionsRequest()
-    } finally {
+      const response = await logoutAllSessionsRequest()
       set({ ...unauthenticatedState, isInitialized: true, isLoading: false, error: null })
+      return response.data
+    } catch (error) {
+      set({ isLoading: false, error })
+      throw error
     }
   },
 
@@ -96,4 +99,7 @@ export const useAuthStore = create((set, get) => ({
   },
 
   clearError: () => set({ error: null }),
+  setProfileImage: (profileImage) => set((state) => ({
+    user: state.user ? { ...state.user, profileImage: profileImage || '' } : state.user,
+  })),
 }))

@@ -5,6 +5,8 @@ export const getTraineeDashboard = () => apiClient.get('/api/trainee/dashboard')
 export const getTraineeProfile = () => apiClient.get('/api/trainee/profile')
 
 export const updateTraineeProfile = (payload) => apiClient.put('/api/trainee/profile', payload)
+export const uploadTraineeProfileImage = (formData) => apiClient.post('/api/trainee/profile/image', formData)
+export const removeTraineeProfileImage = () => apiClient.delete('/api/trainee/profile/image')
 
 export const getTraineeCourses = ({ search = '', page = 1, limit = 10 } = {}) => {
   const params = { page, limit }

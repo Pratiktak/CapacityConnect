@@ -57,6 +57,12 @@ const userSchema = new mongoose.Schema(
             default: "",
         },
 
+        profileImagePublicId: {
+            type: String,
+            default: "",
+            select: false,
+        },
+
         emailVerificationToken: {
             type: String,
             default: undefined,

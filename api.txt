@@ -299,6 +299,9 @@ router.post("/api/auth/reset-password", resetPasswordLimiter, resetPasswordValid
 router.patch("/api/auth/change-password", protectRoute, changePasswordLimiter, changePasswordValidator, validate, changePassword);
 // Revokes the current server-side session and clears the HTTP-only auth cookie.
 router.post("/api/auth/logout", logoutUser);
+// Revokes every active session for the authenticated user, including legacy
+// tokens through token-version/password-change invalidation, and clears cookie.
+router.post("/api/auth/logout-all", protectRoute, logoutAllSessions);
 router.get("/api/auth/me", protectRoute, getCurrentUser);
 
 API DOCUMENTATION NOTE
@@ -403,6 +406,12 @@ router.delete("/:notificationId", protectRoute, deleteNotification);
 
 TRAINEE API -----------------------------------------------------------------------
 
+// Profile image upload/remove. The upload accepts JPEG/PNG only, is limited to
+// 2 MB, requires the trainee's authenticated session and stores only a public
+// delivery URL in responses.
+router.post("/profile/image", protectRoute, authorizeRoles("trainee"), profileImageUploadLimiter, profileImageUpload.single("file"), uploadProfileImage);
+router.delete("/profile/image", protectRoute, authorizeRoles("trainee"), removeProfileImage);
+
 
 // Get all published courses
 router.get("/courses", protectRoute, authorizeRoles("trainee"), getPublishedCourses);
@@ -446,6 +455,12 @@ router.patch("/topics/:topicId/complete", protectRoute, authorizeRoles("trainee"
 router.get("/dashboard", protectRoute, authorizeRoles("trainee"), getTraineeDashboard);
 
 TRAINER API -----------------------------------------------------------------------
+
+// Profile image upload/remove. The upload accepts JPEG/PNG only, is limited to
+// 2 MB, requires the trainer's authenticated session and stores only a public
+// delivery URL in responses.
+router.post("/profile/image", protectRoute, authorizeRoles("trainer"), profileImageUploadLimiter, profileImageUpload.single("file"), uploadProfileImage);
+router.delete("/profile/image", protectRoute, authorizeRoles("trainer"), removeProfileImage);
 
 // Get assigned training requirements
 router.get("/assigned-requirements", protectRoute, authorizeRoles("trainer"), getAssignedRequirements);
