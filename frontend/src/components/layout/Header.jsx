@@ -6,6 +6,7 @@ import { useNotificationStore } from '../../stores/notification.store.js'
 import Button from '../ui/Button.jsx'
 import Dropdown from '../ui/Dropdown.jsx'
 import ErrorState from '../ui/ErrorState.jsx'
+import ThemeToggle from '../ui/ThemeToggle.jsx'
 
 const formatNotificationDate = (value) => {
   if (!value) return ''
@@ -54,6 +55,7 @@ const Header = ({ onMenuToggle, breadcrumbs }) => {
         <div className="cc-header-breadcrumbs">{breadcrumbs}</div>
       </div>
       <div className="cc-header-actions">
+        <ThemeToggle />
         <Dropdown
           className="cc-notification-dropdown"
           label={<span aria-label={`${unreadCount} unread notifications`}>♢{unreadCount > 0 ? <span className="cc-notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span> : null}</span>}

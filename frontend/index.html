@@ -3,8 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6f5f4" />
+    <meta name="theme-color" content="#ffffff" />
     <title>Capacity Connect</title>
+    <script>
+      (() => {
+        try {
+          const stored = localStorage.getItem('capacity-connect-theme')
+          const theme = stored === 'light' || stored === 'dark'
+            ? stored
+            : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          document.documentElement.dataset.theme = theme
+        } catch {
+          document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

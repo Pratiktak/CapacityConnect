@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import AuthField from '../../components/auth/AuthField.jsx'
 import AuthLayout from '../../components/auth/AuthLayout.jsx'
 import FormFeedback from '../../components/auth/FormFeedback.jsx'
@@ -9,10 +9,17 @@ import { registerUser } from '../../api/auth.js'
 
 const RegisterPage = () => {
   const navigate = useNavigate()
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', role: 'trainee' })
+  const [searchParams] = useSearchParams()
+  const requestedRole = searchParams.get('role')
+  const initialRole = requestedRole === 'trainer' || requestedRole === 'trainee' ? requestedRole : 'trainee'
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', role: initialRole })
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [success, setSuccess] = useState('')
+
+  useEffect(() => {
+    setForm((current) => ({ ...current, role: initialRole }))
+  }, [initialRole])
 
   const updateField = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
 

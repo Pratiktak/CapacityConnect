@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/client.js'
 import { getTraineeCourses } from '../../api/trainee.js'
@@ -8,10 +8,12 @@ import ErrorState from '../../components/ui/ErrorState.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
 import PageHeader from '../../components/ui/PageHeader.jsx'
 import Pagination from '../../components/ui/Pagination.jsx'
+import usePageMotion from '../../hooks/usePageMotion.js'
 
 const initialResult = { courses: [], page: 1, totalPages: 0, totalCourses: 0 }
 
 const TraineeCoursesPage = () => {
+  const motionRef = useRef(null)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -47,8 +49,14 @@ const TraineeCoursesPage = () => {
     setSearch(searchInput)
   }
 
+  usePageMotion({
+    rootRef: motionRef,
+    isReady: !isLoading && !error,
+    spotlightKey: result.courses.map((course) => course._id).join('|'),
+  })
+
   return (
-    <div className="cc-page-stack">
+    <div ref={motionRef} className="cc-page-stack cc-trainee-courses-page">
       <PageHeader eyebrow="Trainee learning" title="Discover courses" description="Browse published courses available to you." />
       <form className="cc-course-search" onSubmit={handleSearch} role="search">
         <label className="cc-auth-field" htmlFor="course-search"><span className="cc-type-body-sm cc-auth-label">Search courses</span><input id="course-search" className="cc-text-input cc-auth-input" type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search by title or description" maxLength="200" /></label>
@@ -61,7 +69,7 @@ const TraineeCoursesPage = () => {
       {result.courses.length ? (
         <div className="cc-course-grid">
           {result.courses.map((course) => (
-            <Card key={course._id} className="cc-course-card">
+            <Card key={course._id} className="cc-course-card cc-page-reveal cc-course-spotlight">
               <div className="cc-course-card-accent" aria-hidden="true" />
               <div className="cc-course-card-meta"><span className="cc-type-eyebrow cc-page-eyebrow">{course.level || 'Course'}</span>{typeof course.duration === 'number' ? <span className="cc-type-caption cc-public-muted">Duration: {course.duration}</span> : null}</div>
               <h2 className="cc-type-heading-3">{course.title || 'Untitled course'}</h2>

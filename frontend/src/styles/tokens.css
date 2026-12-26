@@ -5,28 +5,31 @@
   --cc-color-primary-active: #5e69d1;
   --cc-color-primary-focus: #5e69d1;
   --cc-color-on-primary: #ffffff;
-  --cc-color-canvas: #010102;
-  --cc-color-canvas-soft: #010102;
-  --cc-color-surface: #0f1011;
-  --cc-color-surface-1: #0f1011;
-  --cc-color-surface-2: #141516;
-  --cc-color-surface-3: #18191a;
-  --cc-color-surface-4: #191a1b;
-  --cc-color-secondary: #141516;
-  --cc-color-ink: #f7f8f8;
-  --cc-color-ink-secondary: #d0d6e0;
-  --cc-color-ink-muted: #8a8f98;
-  --cc-color-ink-faint: #62666d;
-  --cc-color-ink-tertiary: #62666d;
-  --cc-color-hairline: #23252a;
-  --cc-color-hairline-strong: #34343a;
-  --cc-color-hairline-tertiary: #3e3e44;
-  --cc-color-input-border: #34343a;
-  --cc-color-inverse-canvas: #ffffff;
-  --cc-color-inverse-surface-1: #f5f6f6;
-  --cc-color-inverse-surface-2: #f6f7f7;
-  --cc-color-inverse-ink: #000000;
-  --cc-color-brand-secure: #7a7fad;
+  --cc-color-canvas: #ffffff;
+  --cc-color-canvas-soft: #f7f8fa;
+  --cc-color-surface: #ffffff;
+  --cc-color-surface-1: #ffffff;
+  --cc-color-surface-2: #f4f5f7;
+  --cc-color-surface-3: #eef0f3;
+  --cc-color-surface-4: #e7e9ee;
+  --cc-color-secondary: #f0f2f5;
+  --cc-color-ink: #111318;
+  --cc-color-ink-secondary: #343840;
+  --cc-color-ink-muted: #69707d;
+  --cc-color-ink-faint: #8b929e;
+  --cc-color-ink-tertiary: #8b929e;
+  --cc-color-hairline: #e2e5ea;
+  --cc-color-hairline-strong: #cdd2da;
+  --cc-color-hairline-tertiary: #b9c0ca;
+  --cc-color-input-border: #cdd2da;
+  --cc-color-inverse-canvas: #010102;
+  --cc-color-inverse-surface-1: #0f1011;
+  --cc-color-inverse-surface-2: #141516;
+  --cc-color-inverse-ink: #ffffff;
+  --cc-color-brand-secure: #5e6ad2;
+  --cc-color-hero-surface: #f7f8fa;
+  --cc-color-hero-ink: #111318;
+  --cc-color-hero-muted: #343840;
   --cc-color-accent-green: #27a644;
   --cc-color-accent-sky: #828fff;
   --cc-color-accent-purple: #5e6ad2;
@@ -37,8 +40,14 @@
   --cc-color-accent-teal: #7a7fad;
   --cc-color-accent-brown: #62666d;
   --cc-color-semantic-danger: #d96c75;
+  --cc-color-semantic-danger-text: #9f1c17;
+  --cc-color-semantic-danger-surface: #ffe8e6;
+  --cc-color-semantic-danger-border: #d96c75;
   --cc-color-semantic-warning: #c9a85c;
   --cc-color-semantic-info: #828fff;
+  --cc-color-semantic-success-text: #146b27;
+  --cc-color-semantic-success-surface: #e8f7ec;
+  --cc-color-semantic-success-border: #27a644;
   --cc-color-semantic-overlay: #000000;
 
   --cc-font-family: Inter, Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -102,6 +111,40 @@
 
   --cc-shadow-soft: 0 0 0 transparent;
   --cc-shadow-elevated: 0 0 0 transparent;
+}
+
+:root[data-theme="dark"] {
+  --cc-color-canvas: #010102;
+  --cc-color-canvas-soft: #010102;
+  --cc-color-surface: #0f1011;
+  --cc-color-surface-1: #0f1011;
+  --cc-color-surface-2: #141516;
+  --cc-color-surface-3: #18191a;
+  --cc-color-surface-4: #191a1b;
+  --cc-color-secondary: #141516;
+  --cc-color-ink: #f7f8f8;
+  --cc-color-ink-secondary: #d0d6e0;
+  --cc-color-ink-muted: #8a8f98;
+  --cc-color-ink-faint: #62666d;
+  --cc-color-ink-tertiary: #62666d;
+  --cc-color-hairline: #23252a;
+  --cc-color-hairline-strong: #34343a;
+  --cc-color-hairline-tertiary: #3e3e44;
+  --cc-color-input-border: #34343a;
+  --cc-color-inverse-canvas: #ffffff;
+  --cc-color-inverse-surface-1: #f5f6f6;
+  --cc-color-inverse-surface-2: #f6f7f7;
+  --cc-color-inverse-ink: #000000;
+  --cc-color-brand-secure: #7a7fad;
+  --cc-color-semantic-danger-text: #f2a0a6;
+  --cc-color-semantic-danger-surface: #2a1719;
+  --cc-color-semantic-danger-border: #6e3238;
+  --cc-color-semantic-success-text: #7de08d;
+  --cc-color-semantic-success-surface: #16251a;
+  --cc-color-semantic-success-border: #2f7d43;
+  --cc-color-hero-surface: #141516;
+  --cc-color-hero-ink: #f7f8f8;
+  --cc-color-hero-muted: #d0d6e0;
 }
 
 @theme {

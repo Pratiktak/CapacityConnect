@@ -44,7 +44,7 @@ const AchievementsPage = () => {
   }, [loadAchievements])
 
   return (
-    <section className="cc-public-section" aria-labelledby="achievements-page-title">
+    <section className="cc-public-section cc-public-achievements-page" aria-labelledby="achievements-page-title">
       <div className="cc-public-container">
         <PageHeader
           eyebrow="Recognition"
