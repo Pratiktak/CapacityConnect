@@ -1,8 +1,8 @@
 import Breadcrumbs from './Breadcrumbs.jsx'
 
-const PageHeader = ({ eyebrow, title, description, actions, breadcrumbs, titleId }) => {
+const PageHeader = ({ eyebrow, title, description, actions, breadcrumbs, titleId, className = '' }) => {
   return (
-    <header className="cc-page-header">
+    <header className={`cc-page-header ${className}`.trim()}>
       {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} /> : null}
       <div className="cc-page-header-row">
         <div>

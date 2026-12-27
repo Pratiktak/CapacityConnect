@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/client.js'
 import { cancelEnrollment, getMyEnrollments, getTraineeCourse, requestCourseEnrollment } from '../../api/trainee.js'
@@ -9,6 +9,7 @@ import ErrorState from '../../components/ui/ErrorState.jsx'
 import FormFeedback from '../../components/auth/FormFeedback.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
 import PageHeader from '../../components/ui/PageHeader.jsx'
+import usePageMotion from '../../hooks/usePageMotion.js'
 
 const statusLabels = {
   pending: 'Pending',
@@ -19,7 +20,7 @@ const statusLabels = {
 }
 
 const statusTone = {
-  pending: 'primary',
+  pending: 'warning',
   enrolled: 'success',
   completed: 'success',
   rejected: 'danger',
@@ -34,6 +35,7 @@ const formatDate = (value) => {
 
 const TraineeCourseDetailsPage = () => {
   const { courseId } = useParams()
+  const motionRef = useRef(null)
   const [course, setCourse] = useState(null)
   const [enrollments, setEnrollments] = useState([])
   const [isLoading, setIsLoading] = useState(true)
@@ -58,6 +60,8 @@ const TraineeCourseDetailsPage = () => {
   useEffect(() => {
     loadDetails()
   }, [loadDetails])
+
+  usePageMotion({ rootRef: motionRef, isReady: !isLoading && !error && Boolean(course) })
 
   const enrollment = useMemo(() => enrollments.find((item) => item.course?._id === courseId || item.course === courseId), [courseId, enrollments])
 
@@ -87,10 +91,10 @@ const TraineeCourseDetailsPage = () => {
   const actionLabel = isPending ? 'Cancel enrollment request' : enrollment?.status === 'rejected' || enrollment?.status === 'cancelled' ? 'Request enrollment again' : 'Request enrollment'
 
   return (
-    <div className="cc-page-stack">
+    <div ref={motionRef} className="cc-page-stack">
       <PageHeader eyebrow={course.level || 'Course'} title={course.title || 'Course details'} description={course.description || 'Course description unavailable.'} breadcrumbs={[{ label: 'Courses', to: '/trainee/courses' }, { label: course.title || 'Course details' }]} />
       <div className="cc-course-details-grid">
-        <Card className="cc-course-details-main">
+        <Card className="cc-course-details-main cc-page-reveal">
           <div className="cc-course-detail-meta">
             {course.trainer?.fullName ? <span className="cc-type-body-sm"><strong>Trainer:</strong> {course.trainer.fullName}</span> : null}
             {typeof course.duration === 'number' ? <span className="cc-type-body-sm"><strong>Duration:</strong> {course.duration}</span> : null}
@@ -100,7 +104,7 @@ const TraineeCourseDetailsPage = () => {
           {course.prerequisites?.length ? <section className="cc-course-detail-section"><h2 className="cc-type-heading-3">Prerequisites</h2><ul>{course.prerequisites.map((item, index) => <li className="cc-type-body-md" key={`${item}-${index}`}>{item}</li>)}</ul></section> : null}
           {course.startDate || course.endDate ? <section className="cc-course-detail-section"><h2 className="cc-type-heading-3">Schedule</h2><p className="cc-type-body-md">{formatDate(course.startDate)} – {formatDate(course.endDate)}</p></section> : null}
         </Card>
-        <Card className="cc-course-enrollment-card">
+        <Card className="cc-course-enrollment-card cc-page-reveal">
           <h2 className="cc-type-heading-3">Enrollment</h2>
           {enrollment ? <div className="cc-course-current-status"><span className="cc-type-body-sm">Current status</span><Badge tone={statusTone[enrollment.status] || 'muted'}>{statusLabels[enrollment.status] || enrollment.status}</Badge></div> : <p className="cc-type-body-md">You have not requested enrollment in this course.</p>}
           <FormFeedback error={feedback.error} success={feedback.success} />

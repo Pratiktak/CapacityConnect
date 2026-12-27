@@ -17,6 +17,13 @@ const AppContent = () => {
   }, [initializeTheme])
 
   useEffect(() => {
+    const isPublicPage = location.pathname === '/' || location.pathname === '/achievements'
+    if (!isPublicPage) {
+      setLocomotiveScroll(null)
+      locomotiveRef.current = null
+      return undefined
+    }
+
     const instance = new LocomotiveScroll()
 
     locomotiveRef.current = instance
@@ -27,7 +34,7 @@ const AppContent = () => {
       locomotiveRef.current = null
       instance.destroy()
     }
-  }, [])
+  }, [location.pathname])
 
 
   useEffect(() => {

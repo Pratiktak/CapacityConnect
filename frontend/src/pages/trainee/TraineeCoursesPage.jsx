@@ -8,6 +8,7 @@ import ErrorState from '../../components/ui/ErrorState.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
 import PageHeader from '../../components/ui/PageHeader.jsx'
 import Pagination from '../../components/ui/Pagination.jsx'
+import SearchBar from '../../components/ui/SearchBar.jsx'
 import usePageMotion from '../../hooks/usePageMotion.js'
 
 const initialResult = { courses: [], page: 1, totalPages: 0, totalCourses: 0 }
@@ -58,10 +59,7 @@ const TraineeCoursesPage = () => {
   return (
     <div ref={motionRef} className="cc-page-stack cc-trainee-courses-page">
       <PageHeader eyebrow="Trainee learning" title="Discover courses" description="Browse published courses available to you." />
-      <form className="cc-course-search" onSubmit={handleSearch} role="search">
-        <label className="cc-auth-field" htmlFor="course-search"><span className="cc-type-body-sm cc-auth-label">Search courses</span><input id="course-search" className="cc-text-input cc-auth-input" type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search by title or description" maxLength="200" /></label>
-        <button className="cc-button-primary cc-course-search-button" type="submit">Search</button>
-      </form>
+      <SearchBar id="course-search" label="Search courses" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} onSubmit={handleSearch} placeholder="Search by title or description" />
       {result.totalCourses ? <p className="cc-type-caption cc-course-result-count">{result.totalCourses} published {result.totalCourses === 1 ? 'course' : 'courses'}</p> : null}
       {isLoading ? <LoadingState label="Loading published courses…" /> : null}
       {error ? <ErrorState message={error} onRetry={loadCourses} /> : null}

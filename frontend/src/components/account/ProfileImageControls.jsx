@@ -9,6 +9,7 @@ const ProfileImageControls = ({
   status = '',
   statusTone = 'default',
   secondaryStatus = '',
+  secondaryStatusTone = 'default',
   isBusy = false,
   error = '',
   onUpload,
@@ -25,7 +26,7 @@ const ProfileImageControls = ({
       <div className="cc-profile-image-identity gap-2">
         <strong className="cc-type-heading-3">{fullName || 'Profile'}</strong>
         {email ? <span className="cc-type-body-sm">{email}</span> : null}
-        {status ? <span className="cc-profile-image-status"><Badge tone={statusTone}>{status}</Badge>{secondaryStatus ? <span className="cc-type-caption">{secondaryStatus}</span> : null}</span> : null}
+        {status ? <span className="cc-profile-image-status"><Badge tone={statusTone}>{status}</Badge>{secondaryStatus ? <Badge tone={secondaryStatusTone}>{secondaryStatus}</Badge> : null}</span> : null}
       </div>
       <div className="cc-profile-image-actions">
         <div className="cc-admin-inline-actions align-center">

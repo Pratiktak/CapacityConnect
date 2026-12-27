@@ -6,11 +6,60 @@ import { useNotificationStore } from '../../stores/notification.store.js'
 import Button from '../ui/Button.jsx'
 import Dropdown from '../ui/Dropdown.jsx'
 import ErrorState from '../ui/ErrorState.jsx'
+import LoadingState from '../ui/LoadingState.jsx'
 import ThemeToggle from '../ui/ThemeToggle.jsx'
+import {
+  Award,
+  Bell,
+  BookCheck,
+  ChartColumn,
+  ClipboardList,
+  Megaphone,
+  UserCheck,
+  UserPlus,
+} from 'lucide-react'
 
-const formatNotificationDate = (value) => {
+const notificationIcons = {
+  trainer_approval: UserCheck,
+  course_assignment: ClipboardList,
+  course_update: BookCheck,
+  assessment: ChartColumn,
+  enrollment: UserPlus,
+  announcement: Megaphone,
+  certificate: Award,
+  general: Bell,
+}
+
+const NotificationTypeIcon = ({ type }) => {
+  const Icon = notificationIcons[type] || Bell
+
+  return (
+    <span className="cc-notification-type-icon" aria-hidden="true">
+      <Icon size={16} strokeWidth={1.7} />
+    </span>
+  )
+}
+
+const formatNotificationTime = (value) => {
   if (!value) return ''
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value))
+
+  const timestamp = new Date(value).getTime()
+  if (Number.isNaN(timestamp)) return ''
+
+  const differenceInSeconds = (timestamp - Date.now()) / 1000
+  const units = [
+    ['year', 31536000],
+    ['month', 2592000],
+    ['week', 604800],
+    ['day', 86400],
+    ['hour', 3600],
+    ['minute', 60],
+    ['second', 1],
+  ]
+  const [unit, secondsPerUnit] = units.find(([, seconds]) => Math.abs(differenceInSeconds) >= seconds) || units[units.length - 1]
+  const valueInUnits = Math.round(differenceInSeconds / secondsPerUnit)
+
+  return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(valueInUnits, unit)
 }
 
 const Header = ({ onMenuToggle, breadcrumbs }) => {
@@ -20,7 +69,7 @@ const Header = ({ onMenuToggle, breadcrumbs }) => {
   const logout = useAuthStore((state) => state.logout)
   const unreadCount = useNotificationStore((state) => state.unreadCount)
   const notifications = useNotificationStore((state) => state.notifications)
-  const unreadNotifications = notifications.filter((notification) => !notification.isRead)
+  const isLoading = useNotificationStore((state) => state.isLoading)
   const pendingReadIds = useNotificationStore((state) => state.pendingReadIds)
   const isMarkingAll = useNotificationStore((state) => state.isMarkingAll)
   const notificationError = useNotificationStore((state) => state.error)
@@ -58,7 +107,13 @@ const Header = ({ onMenuToggle, breadcrumbs }) => {
   const toggleMenu = (menu) => {
     const nextMenu = activeMenu === menu ? null : menu
     setActiveMenu(nextMenu)
-    if (menu === 'notifications' && nextMenu === 'notifications') fetchNotifications().catch(() => undefined)
+    if (
+      menu === 'notifications' &&
+      nextMenu === 'notifications' &&
+      location.pathname !== '/notifications'
+    ) {
+      fetchNotifications().catch(() => undefined)
+    }
   }
 
   const handleLogout = async () => {
@@ -78,37 +133,33 @@ const Header = ({ onMenuToggle, breadcrumbs }) => {
         <Dropdown
           className="cc-notification-dropdown"
           label={<span aria-label={`${unreadCount} unread notifications`}>
-            <svg
-              className="cc-bell-icon"
-              width="17"
-              height="17"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9" />
-              <path d="M10 20a2.2 2.2 0 0 0 4 0" />
-            </svg>
+            <Bell size={16} strokeWidth={1.8} />
             {unreadCount > 0 ? <span className="cc-notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span> : null}</span>}
           isOpen={activeMenu === 'notifications'}
           onToggle={() => toggleMenu('notifications')}
         >
           <div className="cc-notification-menu-header">
-            <strong className="cc-type-title">Notifications</strong>
-            <button className="cc-auth-link cc-notification-read-all" type="button" disabled={unreadNotifications.length === 0 || isMarkingAll || Object.keys(pendingReadIds).length > 0} onClick={() => markAllAsRead().catch(() => undefined)}>{isMarkingAll ? 'Marking…' : 'Mark all read'}</button>
+            <div className="cc-notification-menu-title">
+              <strong className="cc-type-title">Notifications</strong>
+              {unreadCount > 0 ? <span className="cc-notification-new-pill">{unreadCount} new</span> : null}
+            </div>
+            {unreadCount > 0 ? <button className="cc-auth-link cc-notification-read-all" type="button" disabled={isMarkingAll || Object.keys(pendingReadIds).length > 0} onClick={() => markAllAsRead().catch(() => undefined)}>{isMarkingAll ? 'Marking…' : 'Mark all read'}</button> : null}
           </div>
+          {isLoading && !notifications.length ? <LoadingState label="Loading notifications…" /> : null}
           {notificationError ? <ErrorState message={getApiErrorMessage(notificationError)} /> : null}
-          {!notificationError && unreadNotifications.length === 0 ? <p className="cc-type-body-sm cc-notification-empty">No unread notifications.</p> : null}
-          <div className="cc-notification-list">
-            {unreadNotifications.slice(0, 5).map((notification) => (
+          {!isLoading && !notificationError && notifications.length === 0 ? <p className="cc-type-body-sm cc-notification-empty">You&apos;re all caught up</p> : null}
+          <div className="cc-notification-list" data-lenis-prevent>
+            {notifications.slice(0, 5).map((notification) => (
               <button className={`cc-notification-item ${notification.isRead ? '' : 'is-unread'}`} type="button" key={notification._id} onClick={() => { setActiveMenu(null); markAsRead(notification._id).catch(() => undefined) }}>
-                <span className="cc-notification-item-title">{notification.title}</span>
-                <span className="cc-type-body-sm">{notification.message}</span>
-                <span className="cc-type-caption">{formatNotificationDate(notification.createdAt)}</span>
+                <NotificationTypeIcon type={notification.type} />
+                <span className="cc-notification-item-content">
+                  <span className="cc-notification-item-heading">
+                    {!notification.isRead ? <><span className="cc-notification-unread-dot" aria-hidden="true" /><span className="cc-visually-hidden">Unread</span></> : null}
+                    <span className="cc-notification-item-title">{notification.title}</span>
+                  </span>
+                  <span className="cc-notification-item-message">{notification.message}</span>
+                  <time className="cc-type-caption cc-notification-item-time" dateTime={notification.createdAt}>{formatNotificationTime(notification.createdAt)}</time>
+                </span>
               </button>
             ))}
           </div>

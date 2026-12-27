@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/client.js'
 import { cancelEnrollment, getMyEnrollments } from '../../api/trainee.js'
@@ -9,6 +9,7 @@ import EmptyState from '../../components/ui/EmptyState.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
 import PageHeader from '../../components/ui/PageHeader.jsx'
+import usePageMotion from '../../hooks/usePageMotion.js'
 
 const statusLabels = {
   pending: 'Pending',
@@ -19,7 +20,7 @@ const statusLabels = {
 }
 
 const statusTone = {
-  pending: 'primary',
+  pending: 'warning',
   enrolled: 'success',
   completed: 'success',
   rejected: 'danger',
@@ -37,6 +38,7 @@ const formatDate = (value) => {
 }
 
 const TraineeEnrollmentsPage = () => {
+  const motionRef = useRef(null)
   const [enrollments, setEnrollments] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -62,6 +64,8 @@ const TraineeEnrollmentsPage = () => {
     loadEnrollments()
   }, [loadEnrollments])
 
+  usePageMotion({ rootRef: motionRef, isReady: !isLoading && !error })
+
   const handleCancel = async (enrollmentId) => {
     setCancellingId(enrollmentId)
     setActionError('')
@@ -77,7 +81,7 @@ const TraineeEnrollmentsPage = () => {
   }
 
   return (
-    <div className="cc-page-stack">
+    <div ref={motionRef} className="cc-page-stack">
       <PageHeader
         eyebrow="Trainee learning"
         title="My enrollments"
@@ -110,7 +114,7 @@ const TraineeEnrollmentsPage = () => {
       {!isLoading && !error && enrollments.length > 0 ? (
         <div className="cc-enrollment-list">
           {enrollments.map((enrollment) => (
-            <Card className="cc-enrollment-card" key={enrollment._id}>
+            <Card className="cc-enrollment-card cc-page-reveal" key={enrollment._id}>
               <div className="cc-enrollment-heading">
                 <div>
                   <h2 className="cc-type-heading-3">

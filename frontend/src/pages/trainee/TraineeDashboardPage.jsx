@@ -465,7 +465,7 @@ const TraineeDashboardPage = () => {
                           Requested: {formatDate(item.createdAt)}
                         </p>
                       </div>
-                      <Badge tone={item.status === 'pending' ? 'primary' : 'danger'}>
+                      <Badge tone={item.status === 'pending' ? 'warning' : 'danger'}>
                         {item.status === 'pending' ? 'Pending' : 'Rejected'}
                       </Badge>
                     </div>

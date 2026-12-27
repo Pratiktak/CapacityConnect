@@ -1,18 +1,18 @@
 import { apiClient } from './client.js'
 
-export const getCurrentUser = () => apiClient.get('/api/auth/me')
+export const getCurrentUser = (config) => apiClient.get('/api/auth/me', config)
 
-export const registerUser = (payload) => apiClient.post('/api/auth/register', payload)
+export const registerUser = (payload) => apiClient.post('/api/auth/register', payload, { skipSessionExpiry: true })
 
-export const loginUser = (payload) => apiClient.post('/api/auth/login', payload)
+export const loginUser = (payload) => apiClient.post('/api/auth/login', payload, { skipSessionExpiry: true })
 
-export const verifyEmail = (token) => apiClient.post('/api/auth/verify-email', { token })
+export const verifyEmail = (token) => apiClient.post('/api/auth/verify-email', { token }, { skipSessionExpiry: true })
 
-export const resendVerification = (email) => apiClient.post('/api/auth/resend-verification', { email })
+export const resendVerification = (email) => apiClient.post('/api/auth/resend-verification', { email }, { skipSessionExpiry: true })
 
-export const forgotPassword = (email) => apiClient.post('/api/auth/forgot-password', { email })
+export const forgotPassword = (email) => apiClient.post('/api/auth/forgot-password', { email }, { skipSessionExpiry: true })
 
-export const resetPassword = (payload) => apiClient.post('/api/auth/reset-password', payload)
+export const resetPassword = (payload) => apiClient.post('/api/auth/reset-password', payload, { skipSessionExpiry: true })
 
 export const changePassword = (payload) => apiClient.patch('/api/auth/change-password', payload)
 

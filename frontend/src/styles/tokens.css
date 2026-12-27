@@ -1,5 +1,6 @@
 :root {
   /* Capacity Connect / Linear-inspired dark palette. */
+  color-scheme: light;
   --cc-color-primary: #5e6ad2;
   --cc-color-primary-hover: #828fff;
   --cc-color-primary-active: #5e69d1;
@@ -43,7 +44,10 @@
   --cc-color-semantic-danger-text: #9f1c17;
   --cc-color-semantic-danger-surface: #ffe8e6;
   --cc-color-semantic-danger-border: #d96c75;
-  --cc-color-semantic-warning: #c9a85c;
+  --cc-color-semantic-warning: #d97706;
+  --cc-color-semantic-warning-text: #854d0e;
+  --cc-color-semantic-warning-surface: #fef3c7;
+  --cc-color-semantic-warning-border: #d97706;
   --cc-color-semantic-info: #828fff;
   --cc-color-semantic-success-text: #146b27;
   --cc-color-semantic-success-surface: #e8f7ec;
@@ -114,6 +118,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --cc-color-canvas: #010102;
   --cc-color-canvas-soft: #010102;
   --cc-color-surface: #0f1011;
@@ -139,6 +144,10 @@
   --cc-color-semantic-danger-text: #f2a0a6;
   --cc-color-semantic-danger-surface: #2a1719;
   --cc-color-semantic-danger-border: #6e3238;
+  --cc-color-semantic-warning: #c9a85c;
+  --cc-color-semantic-warning-text: #e7c778;
+  --cc-color-semantic-warning-surface: color-mix(in srgb, var(--cc-color-semantic-warning) 12%, var(--cc-color-surface-2));
+  --cc-color-semantic-warning-border: color-mix(in srgb, var(--cc-color-semantic-warning) 45%, var(--cc-color-hairline));
   --cc-color-semantic-success-text: #7de08d;
   --cc-color-semantic-success-surface: #16251a;
   --cc-color-semantic-success-border: #2f7d43;

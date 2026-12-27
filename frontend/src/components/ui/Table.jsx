@@ -1,6 +1,9 @@
-const Table = ({ columns, rows, getRowKey = (row, index) => row.id || index }) => {
+import { useAdminPageMotion } from '../admin/AdminPageMotionContext.js'
+
+const Table = ({ columns, rows, getRowKey = (row, index) => row.id || index, className = '' }) => {
+  const isAdminPage = useAdminPageMotion()
   return (
-    <div className="cc-table-wrapper">
+    <div className={`cc-table-wrapper ${isAdminPage ? 'cc-page-reveal' : ''} ${className}`.trim()}>
       <table className="cc-table">
         <thead>
           <tr>{columns.map((column) => <th key={column.key} scope="col">{column.label}</th>)}</tr>

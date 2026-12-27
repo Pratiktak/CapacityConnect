@@ -8,6 +8,7 @@ import FormFeedback from '../../components/auth/FormFeedback.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
 import PageHeader from '../../components/ui/PageHeader.jsx'
 import ProfileImageControls from '../../components/account/ProfileImageControls.jsx'
+import usePageMotion from '../../hooks/usePageMotion.js'
 import { useAuthStore } from '../../stores/auth.store.js'
 
 const emptyForm = {
@@ -40,6 +41,7 @@ const toForm = (profile) => ({
 const splitList = (value) => value.split(',').map((item) => item.trim()).filter(Boolean)
 
 const TraineeProfilePage = () => {
+  const motionRef = useRef(null)
   const [profile, setProfile] = useState(null)
   const [form, setForm] = useState(emptyForm)
   const [isLoading, setIsLoading] = useState(true)
@@ -73,6 +75,8 @@ const TraineeProfilePage = () => {
   useEffect(() => {
     loadProfile()
   }, [loadProfile])
+
+  usePageMotion({ rootRef: motionRef, isReady: !isLoading && !error && Boolean(profile) })
 
   const updateField = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
 
@@ -167,13 +171,13 @@ const TraineeProfilePage = () => {
   const account = profile?.userId || {}
 
   return (
-    <div className="cc-page-stack">
+    <div ref={motionRef} className="cc-page-stack">
       <PageHeader title="Profile" description="Manage the profile information used across your trainee experience." />
-      <Card>
+      <Card className="cc-page-reveal">
         <ProfileImageControls profileImage={account.profileImage} fullName={account.fullName} email={account.email} status={account.accountStatus || 'Not available'} statusTone={account.accountStatus === 'active' ? 'success' : 'danger'} isBusy={imageBusy} error={imageError} onUpload={handleImageUpload} onRemove={handleImageRemove} />
       </Card>
 
-      <Card>
+      <Card className="cc-page-reveal">
         <form className="cc-profile-form" onSubmit={handleSubmit} noValidate>
           <FormFeedback error={feedback.error} success={feedback.success} />
           <div className="cc-profile-form-grid">

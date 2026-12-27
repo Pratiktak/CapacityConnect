@@ -60,9 +60,11 @@ const AppRouter = () => {
               <Route path="/admin/achievements" element={<AdminOperationsPage operation="achievements" />} />
               <Route path="/admin/:section" element={<AdminDashboardPage />} />
             </Route>
+            <Route element={<RoleRoute role="trainer" />}>
+              <Route path="/trainer/profile" element={<TrainerWorkspacePage initialView="profile" />} />
+            </Route>
             <Route element={<RoleRoute role="trainer" requireApprovedTrainer />}>
               <Route path="/trainer" element={<TrainerWorkspacePage initialView="dashboard" />} />
-              <Route path="/trainer/profile" element={<TrainerWorkspacePage initialView="profile" />} />
               <Route path="/trainer/courses" element={<TrainerWorkspacePage initialView="courses" />} />
               <Route path="/trainer/requirements" element={<TrainerWorkspacePage initialView="requirements" />} />
               <Route path="/trainer/course/:courseId" element={<TrainerWorkspacePage initialView="course" />} />
