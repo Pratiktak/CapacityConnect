@@ -36,6 +36,11 @@ const profileImageUploadLimiter = createUserRateLimiter(
     "Too many profile image uploads. Please try again after 15 minutes."
 );
 
+const achievementImageUploadLimiter = createUserRateLimiter(
+    20,
+    "Too many achievement image uploads. Please try again after 15 minutes."
+);
+
 const adminReportsLimiter = createUserRateLimiter(
     60,
     "Too many report requests. Please try again after 15 minutes."
@@ -48,5 +53,6 @@ module.exports = {
     trainerDocumentUploadLimiter,
     learningResourceUploadLimiter,
     profileImageUploadLimiter,
+    achievementImageUploadLimiter,
     adminReportsLimiter,
 };

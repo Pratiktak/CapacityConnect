@@ -226,10 +226,20 @@ ACHIEVEMENT API ----------------------------------------------------------------
 // POST /api/achievements (admin): create draft/published achievement.
 // PATCH /api/achievements/:achievementId (admin): edit title, description,
 // imageUrl and status.
-// PATCH /api/achievements/:achievementId/archive (admin): archive; no hard delete.
+// PATCH /api/achievements/:achievementId/archive (admin): archive; archived
+// records keep their image and public URL.
+// POST /api/achievements/:achievementId/image (admin): upload or replace a
+// JPEG/PNG achievement image (multipart field `file`, max 2 MB). Authentication,
+// CSRF and the user-keyed upload limiter run before multipart parsing.
+// DELETE /api/achievements/:achievementId/image (admin): remove the achievement
+// image and queue Cloudinary cleanup by its stored public ID.
+// DELETE /api/achievements/:achievementId (admin): delete an achievement and
+// queue cleanup for its stored Cloudinary image public ID. Archiving keeps the
+// image and public URL.
 // GET /api/achievements/admin/all (admin): all statuses with status/search and
 // pagination filters. Public image URLs accept only http/https URLs without
-// credentials, script/HTML content or unsupported schemes.
+// credentials, script/HTML content or unsupported schemes. Cloudinary public IDs
+// are server-only and are never accepted from or returned to clients.
 
 PUBLIC HOME API -----------------------------------------------------------------------
 

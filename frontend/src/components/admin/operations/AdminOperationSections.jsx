@@ -8,7 +8,7 @@ import LoadingState from '../../ui/LoadingState.jsx'
 import Table from '../../ui/Table.jsx'
 import AdminSelectField from '../AdminSelectField.jsx'
 import { CalendarDays } from 'lucide-react'
-import { archiveAchievement, archiveAnnouncement, publishAnnouncement } from '../../../api/admin.js'
+import { archiveAchievement, archiveAnnouncement, publishAnnouncement, updateAchievement } from '../../../api/admin.js'
 
 const idOf = (value) => value?._id || value?.id || value
 const toneFor = (value) => ({ published: 'success', active: 'success', succeeded: 'success', completed: 'success', draft: 'warning', pending: 'warning', failed: 'danger', archived: 'muted', inactive: 'muted' }[String(value).toLowerCase()] || 'default')
@@ -164,39 +164,84 @@ export const Cleanup = ({ data, onRetry, loading, error, onReload }) => <>
   <OperationReloadState loading={loading} error={error} onRetry={onReload} />
 </>
 
-export const Achievements = ({ data, form, setForm, editingId, setEditingId, onSave, onAction, loading, error, onRetry }) => {
+export const Achievements = ({ data, form, setForm, editingId, setEditingId, onSave, onAction, loading, error, onRetry, actionId, saving, onRemoveImage }) => {
   const [imageState, setImageState] = useState('idle')
+  const [filePreviewUrl, setFilePreviewUrl] = useState('')
   const rows = Array.isArray(data) ? data : []
-  const resetForm = () => { setEditingId(''); setForm({ title: '', description: '', imageUrl: '' }) }
+  const resetForm = () => { setEditingId(''); setForm({ title: '', description: '', imageUrl: '', imageMode: 'url', imageFile: null }) }
+  const imageMode = form.imageMode || 'url'
+  const isSaving = Boolean(saving)
+  const isRemoving = Boolean(editingId && actionId === editingId && !isSaving)
+  const previewSource = filePreviewUrl || form.imageUrl
+
   useEffect(() => {
-    setImageState(form.imageUrl.trim() ? 'loading' : 'idle')
-  }, [form.imageUrl])
+    if (!form.imageFile) {
+      setFilePreviewUrl('')
+      return undefined
+    }
+    const objectUrl = URL.createObjectURL(form.imageFile)
+    setFilePreviewUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [form.imageFile])
+
+  useEffect(() => {
+    setImageState(previewSource ? 'loading' : 'idle')
+  }, [previewSource])
+
+  const setImageMode = (nextMode) => setForm({ ...form, imageMode: nextMode, imageFile: nextMode === 'url' ? null : form.imageFile })
+  const setImageFile = (event) => {
+    const file = event.target.files?.[0] || null
+    setForm({ ...form, imageMode: 'upload', imageFile: file })
+  }
+  const changeStatus = (row) => {
+    const nextStatus = row.status === 'draft' ? 'published' : 'draft'
+    const actionLabel = nextStatus === 'published' ? 'publish' : 'unpublish'
+    if (window.confirm(`Are you sure you want to ${actionLabel} this achievement?`)) {
+      onAction(idOf(row), () => updateAchievement(idOf(row), { status: nextStatus }))
+    }
+  }
+
   return <div className="cc-admin-announcements">
     <Card className="cc-admin-announcement-form-card">
       <h2 className="cc-type-heading-3">{editingId ? 'Edit achievement' : 'Create achievement'}</h2>
-      <div className="cc-admin-announcement-form">
-        <label className="cc-auth-field cc-admin-announcement-field">
+      <div className="cc-admin-announcement-form cc-admin-achievement-form">
+        <label className="cc-auth-field cc-admin-announcement-field cc-admin-announcement-wide">
           <span className="cc-type-body-sm cc-auth-label">Title</span>
-          <input className="cc-text-input cc-auth-input" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
+          <input className="cc-text-input cc-auth-input" type="text" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
         </label>
-        <label className="cc-auth-field cc-admin-announcement-field">
-          <span className="cc-type-body-sm cc-auth-label">Image URL</span>
-          <input className="cc-text-input cc-auth-input" type="url" value={form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value })} />
-          {imageState !== 'idle' ? <div className="cc-admin-achievement-preview">{imageState === 'error' ? <span role="status">Image couldn't be loaded</span> : <img src={form.imageUrl} alt="Achievement preview" onLoad={() => setImageState('loaded')} onError={() => setImageState('error')} />}</div> : null}
-        </label>
+        <div className="cc-auth-field cc-admin-announcement-field cc-admin-announcement-wide cc-admin-achievement-image-section">
+          <div className="cc-admin-achievement-preview" aria-live="polite">
+            {!previewSource ? <span>No image selected</span> : imageState === 'error' ? <span role="status">Image couldn't be loaded</span> : <img src={previewSource} alt="Achievement preview" onLoad={() => setImageState('loaded')} onError={() => setImageState('error')} />}
+          </div>
+          <div className="cc-admin-achievement-image-controls">
+            <span className="cc-type-body-sm cc-auth-label">Image</span>
+            <div className="cc-admin-achievement-image-modes" role="group" aria-label="Achievement image source">
+              <Button variant={imageMode === 'upload' ? 'secondary' : 'utility'} onClick={() => setImageMode('upload')}>Upload image</Button>
+              <Button variant={imageMode === 'url' ? 'secondary' : 'utility'} onClick={() => setImageMode('url')}>Use image URL</Button>
+            </div>
+            {imageMode === 'upload' ? <label className="cc-auth-field cc-admin-achievement-file-field">
+              <span className="cc-type-body-sm cc-auth-label">Image file</span>
+              <input className="cc-text-input cc-auth-input" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" onChange={setImageFile} />
+            </label> : <label className="cc-auth-field cc-admin-achievement-file-field">
+              <span className="cc-type-body-sm cc-auth-label">Image URL</span>
+              <input className="cc-text-input cc-auth-input" type="url" value={form.imageUrl} onChange={(event) => setForm({ ...form, imageUrl: event.target.value, imageFile: null })} />
+            </label>}
+            {previewSource ? <Button variant="utility" disabled={isSaving || isRemoving} onClick={onRemoveImage}>Remove image</Button> : null}
+          </div>
+        </div>
         <label className="cc-auth-field cc-admin-announcement-field cc-admin-announcement-wide">
           <span className="cc-type-body-sm cc-auth-label">Description</span>
           <textarea className="cc-text-input cc-auth-input" rows="5" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
         </label>
       </div>
-      <div className="cc-admin-announcement-actions">
-        <Button disabled={!form.title.trim() || !form.description.trim()} onClick={onSave}>{editingId ? 'Save changes' : 'Create achievement'}</Button>
-        {editingId ? <Button variant="secondary" onClick={resetForm}>Cancel</Button> : null}
+      <div className="cc-admin-announcement-actions cc-admin-achievement-actions">
+        {editingId ? <Button variant="secondary" disabled={isSaving} onClick={resetForm}>Cancel</Button> : null}
+        <Button disabled={isSaving || !form.title.trim() || !form.description.trim()} onClick={onSave}>{isSaving ? 'Saving...' : editingId ? 'Save changes' : 'Create achievement'}</Button>
       </div>
     </Card>
     <section className="cc-admin-announcements-list">
       <h2 className="cc-type-heading-3">All achievements</h2>
-      <OperationTable rows={rows} empty="No achievements found." columns={[{ key: 'title', label: 'Title' }, { key: 'description', label: 'Description' }, { key: 'status', label: 'Status', render: (row) => <Status value={row.status} /> }, { key: 'actions', label: 'Actions', render: (row) => <span className="cc-admin-inline-actions"><Button variant="utility" onClick={() => { setEditingId(idOf(row)); setForm({ title: row.title || '', description: row.description || '', imageUrl: row.imageUrl || '' }) }}>Edit</Button>{row.status !== 'archived' ? <Button variant="secondary" onClick={() => { if (window.confirm('Archive this achievement?')) onAction(idOf(row), () => archiveAchievement(idOf(row))) }}>Archive</Button> : null}</span> }]} />
+      <OperationTable rows={rows} empty="No achievements found." columns={[{ key: 'title', label: 'Title' }, { key: 'description', label: 'Description' }, { key: 'status', label: 'Status', render: (row) => <Status value={row.status} /> }, { key: 'actions', label: 'Actions', render: (row) => <span className="cc-admin-inline-actions">{row.status === 'draft' ? <Button variant="utility" onClick={() => changeStatus(row)}>Publish</Button> : null}{row.status === 'published' ? <Button variant="utility" onClick={() => changeStatus(row)}>Unpublish</Button> : null}<Button variant="utility" onClick={() => { setEditingId(idOf(row)); setForm({ title: row.title || '', description: row.description || '', imageUrl: row.imageUrl || '', imageMode: 'url', imageFile: null }) }}>Edit</Button>{row.status !== 'archived' ? <Button variant="secondary" onClick={() => { if (window.confirm('Archive this achievement?')) onAction(idOf(row), () => archiveAchievement(idOf(row))) }}>Archive</Button> : null}</span> }]} />
       <OperationReloadState loading={loading} error={error} onRetry={onRetry} />
     </section>
   </div>

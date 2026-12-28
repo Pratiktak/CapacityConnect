@@ -1,4 +1,7 @@
+import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import RoleLayout from './RoleLayout.jsx'
+import { AdminWorkspaceStateContext, emptyAchievementForm } from './AdminWorkspaceState.js'
 import {
   Award,
   BarChart3,
@@ -19,10 +22,23 @@ import {
 
 const iconProps = { size: 16, strokeWidth: 1.8 }
 
-const AdminLayout = () => (
-  <RoleLayout
-    role="Admin"
-    navigation={[
+const AdminLayout = () => {
+  const location = useLocation()
+  const previousPathRef = useRef(location.pathname)
+  const [achievementForm, setAchievementForm] = useState(emptyAchievementForm)
+  const [editingAchievement, setEditingAchievement] = useState('')
+
+  useEffect(() => {
+    const leftAchievements = previousPathRef.current === '/admin/achievements' && location.pathname !== '/admin/achievements'
+    if (leftAchievements && !editingAchievement) setAchievementForm(emptyAchievementForm())
+    previousPathRef.current = location.pathname
+  }, [editingAchievement, location.pathname])
+
+  return (
+    <AdminWorkspaceStateContext.Provider value={{ achievementForm, setAchievementForm, editingAchievement, setEditingAchievement }}>
+    <RoleLayout
+      role="Admin"
+      navigation={[
       { to: '/admin', label: 'Overview', icon: <House {...iconProps} />, end: true },
       { to: '/admin/users', label: 'Users', icon: <Users {...iconProps} /> },
       { to: '/admin/trainers', label: 'Trainers', icon: <UserCheck {...iconProps} /> },
@@ -38,8 +54,10 @@ const AdminLayout = () => (
       { to: '/admin/feedback', label: 'Feedback', icon: <MessageSquareMore {...iconProps} /> },
       { to: '/notifications', label: 'Notifications', icon: <Bell {...iconProps} /> },
       { to: '/account', label: 'Account', icon: <UserRound {...iconProps} /> },
-    ]}
-  />
-)
+      ]}
+    />
+    </AdminWorkspaceStateContext.Provider>
+  )
+}
 
 export default AdminLayout

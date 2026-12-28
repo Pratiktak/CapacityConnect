@@ -59,3 +59,10 @@ export const getAdminAchievements = (params) => get('/api/achievements/admin/all
 export const createAchievement = (payload) => apiClient.post('/api/achievements', payload)
 export const updateAchievement = (id, payload) => apiClient.patch(`/api/achievements/${id}`, payload)
 export const archiveAchievement = (id) => apiClient.patch(`/api/achievements/${id}/archive`)
+export const uploadAchievementImage = (id, file) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  return apiClient.post(`/api/achievements/${id}/image`, formData)
+}
+export const removeAchievementImage = (id) => apiClient.delete(`/api/achievements/${id}/image`)
+export const deleteAchievement = (id) => apiClient.delete(`/api/achievements/${id}`)

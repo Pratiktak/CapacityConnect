@@ -8,7 +8,9 @@ import {
   getAdminUsers,
   getCleanupTasks,
   getTraineePerformance,
+  removeAchievementImage,
   retryCleanupTask,
+  uploadAchievementImage,
   updateAchievement,
   updateAnnouncement,
 } from '../../api/admin.js'
@@ -16,6 +18,7 @@ import { getApiErrorMessage } from '../../api/client.js'
 import AdminPageShell from '../../components/admin/AdminPageShell.jsx'
 import { Achievements, Announcements, Cleanup, Reports } from '../../components/admin/operations/AdminOperationSections.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
+import { emptyAchievementForm, useAdminWorkspaceState } from '../../components/layout/AdminWorkspaceState.js'
 
 const titleFor = (operation) => ({
   reports: 'Reports and analytics',
@@ -25,8 +28,6 @@ const titleFor = (operation) => ({
 }[operation] || 'Operations')
 
 const emptyAnnouncementForm = () => ({ title: '', message: '', targetAudience: 'all', expiresAt: '' })
-const emptyAchievementForm = () => ({ title: '', description: '', imageUrl: '' })
-
 const AdminOperationsPage = ({ operation }) => {
   const [state, setState] = useState({ loading: true, error: '', data: null, operation: null })
   const [action, setAction] = useState({ id: '', error: '' })
@@ -37,8 +38,13 @@ const AdminOperationsPage = ({ operation }) => {
   const [trainees, setTrainees] = useState([])
   const [announcementForm, setAnnouncementForm] = useState(emptyAnnouncementForm)
   const [editingAnnouncement, setEditingAnnouncement] = useState('')
-  const [achievementForm, setAchievementForm] = useState(emptyAchievementForm)
-  const [editingAchievement, setEditingAchievement] = useState('')
+  const {
+    achievementForm,
+    setAchievementForm,
+    editingAchievement,
+    setEditingAchievement,
+  } = useAdminWorkspaceState()
+  const [achievementSavePending, setAchievementSavePending] = useState(false)
 
   const load = useCallback(async () => {
     setState((current) => current.operation === operation
@@ -91,7 +97,6 @@ const AdminOperationsPage = ({ operation }) => {
   useEffect(() => {
     setPage(1)
     setEditingAnnouncement('')
-    setEditingAchievement('')
   }, [operation, reportType])
 
   useEffect(() => {
@@ -140,10 +145,45 @@ const AdminOperationsPage = ({ operation }) => {
   }
 
   const saveAchievement = async () => {
-    if (editingAchievement) await updateAchievement(editingAchievement, achievementForm)
-    else await createAchievement(achievementForm)
-    setAchievementForm(emptyAchievementForm())
-    setEditingAchievement('')
+    setAchievementSavePending(true)
+    try {
+      const uploadMode = achievementForm.imageMode === 'upload'
+      const imageFile = achievementForm.imageFile
+      const payload = {
+        title: achievementForm.title,
+        description: achievementForm.description,
+      }
+      if (!uploadMode || !editingAchievement) payload.imageUrl = uploadMode ? null : achievementForm.imageUrl.trim() || null
+
+      let achievementId = editingAchievement
+      if (achievementId) await updateAchievement(achievementId, payload)
+      else {
+        const response = await createAchievement(payload)
+        achievementId = response.data?.data?._id || response.data?.data?.id
+        if (!achievementId) throw new Error('Achievement was created but its ID was not returned.')
+        setEditingAchievement(achievementId)
+      }
+
+      if (uploadMode && imageFile) {
+        await uploadAchievementImage(achievementId, imageFile)
+      }
+
+      setAchievementForm(emptyAchievementForm())
+      setEditingAchievement('')
+    } finally {
+      setAchievementSavePending(false)
+    }
+  }
+
+  const removeAchievementImageFromForm = async () => {
+    if (!editingAchievement) {
+      setAchievementForm((current) => ({ ...current, imageUrl: '', imageFile: null }))
+      return
+    }
+    await runAction(editingAchievement, async () => {
+      await removeAchievementImage(editingAchievement)
+      setAchievementForm((current) => ({ ...current, imageUrl: '', imageFile: null }))
+    })
   }
 
   const applyReportFilters = (nextFilters) => {
@@ -223,6 +263,9 @@ const AdminOperationsPage = ({ operation }) => {
             loading={state.loading}
             error={state.error}
             onRetry={load}
+            actionId={action.id}
+            saving={achievementSavePending}
+            onRemoveImage={removeAchievementImageFromForm}
           />
         ) : null}
       </div>
