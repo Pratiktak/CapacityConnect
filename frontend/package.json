@@ -11,9 +11,15 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "axios": "^1.11.0",
+    "gsap": "^3.15.1",
+    "locomotive-scroll": "^5.1.2",
+    "lucide-react": "^1.96.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "tailwindcss": "^4.3.5"
+    "react-router-dom": "^7.7.0",
+    "tailwindcss": "^4.3.5",
+    "zustand": "^5.0.8"
   },
   "devDependencies": {
     "@eslint/js": "^9.30.1",

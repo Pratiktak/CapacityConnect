@@ -226,9 +226,11 @@ test("trainer GET/PUT and admin trainer-profile responses omit credential-operat
             populate: async () => profile,
         };
     };
-    TrainerProfile.findOneAndUpdate = async (...args) => {
+    TrainerProfile.findOneAndUpdate = (...args) => {
         updateCall = args;
-        return profile;
+        return {
+            populate: async () => profile,
+        };
     };
 
     try {

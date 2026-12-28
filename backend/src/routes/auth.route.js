@@ -1,6 +1,6 @@
 const express = require("express");
 
-const { registerUser, resendVerificationEmail, verifyEmail, loginUser, logoutUser, getCurrentUser, forgotPassword, resetPassword, changePassword } = require("../controllers/auth.controller.js");
+const { registerUser, resendVerificationEmail, verifyEmail, loginUser, logoutUser, logoutAllSessions, getCurrentUser, forgotPassword, resetPassword, changePassword } = require("../controllers/auth.controller.js");
 const { registerValidator, loginValidator, resendVerificationValidator , forgotPasswordValidator, resetPasswordValidator, verifyEmailValidator, changePasswordValidator} = require("../validators/auth.validator.js");
 const { protectRoute } = require("../middleware/auth.middleware.js");
 const validate = require("../middleware/validate.middleware.js");
@@ -18,6 +18,7 @@ router.patch("/change-password", protectRoute, changePasswordLimiter, changePass
 // Revokes the current server-side session when the JWT contains a session ID.
 // Legacy JWTs are invalidated through tokenVersion for compatibility.
 router.post("/logout", logoutUser);
+router.post("/logout-all", protectRoute, logoutAllSessions);
 router.get("/me", protectRoute, getCurrentUser);
 
 module.exports = router;

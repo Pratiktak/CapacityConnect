@@ -42,7 +42,7 @@ const protectRoute = async (req, res, next) => {
 
         // 3. Find user in database
         const user = await User.findById(decoded.userId)
-            .select("_id fullName email role emailStatus approvalStatus accountStatus passwordChangedAt tokenVersion");
+            .select("_id fullName email role emailStatus approvalStatus accountStatus profileImage passwordChangedAt tokenVersion");
 
         if (!user) {
             return res.status(401).json({

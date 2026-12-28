@@ -7,10 +7,12 @@ const authorizeRoles = require("../middleware/role.middleware.js");
 const upload = require("../middleware/upload.middleware.js");
 const validate = require("../middleware/validate.middleware.js");
 const uploadDocument = require("../middleware/upload.middleware.js").documentUpload;
-const { validateUploadedFile, allowedUploadMimeTypes, documentMimeTypes } = require("../middleware/upload.middleware.js");
+const profileImageUpload = require("../middleware/upload.middleware.js").profileImageUpload;
+const { validateUploadedFile, allowedUploadMimeTypes, documentMimeTypes, imageMimeTypes } = require("../middleware/upload.middleware.js");
 const {
     trainerDocumentUploadLimiter,
     learningResourceUploadLimiter,
+    profileImageUploadLimiter,
 } = require("../middleware/userRateLimit.middleware.js");
 const { param } = require("express-validator");
 
@@ -108,6 +110,8 @@ const {
     deleteTrainerDocument,
     updateTrainerDocument,
     replaceTrainerDocument,
+    uploadProfileImage,
+    removeProfileImage,
 } = require("../controllers/profile.controller.js");
 const {
     trainerProfileValidator,
@@ -128,6 +132,8 @@ const profileRouterParam = (name) => param(name).isMongoId().withMessage(`Invali
 
 router.get("/profile", protectRoute, authorizeRoles("trainer"), getTrainerProfile);
 router.put("/profile", protectRoute, authorizeRoles("trainer"), trainerProfileValidator, validate, updateTrainerProfile);
+router.post("/profile/image", protectRoute, authorizeRoles("trainer"), profileImageUploadLimiter, profileImageUpload.single("file"), validateUploadedFile(imageMimeTypes, "PROFILE_IMAGE_MAX_FILE_SIZE_MB"), uploadProfileImage);
+router.delete("/profile/image", protectRoute, authorizeRoles("trainer"), removeProfileImage);
 
 router.post("/profile/qualifications", protectRoute, authorizeRoles("trainer"), qualificationValidator, validate, addSubresource("qualifications"));
 router.patch("/profile/qualifications/:id", protectRoute, authorizeRoles("trainer"), profileRouterParam("id"), qualificationUpdateValidator, validate, updateSubresource("qualifications"));

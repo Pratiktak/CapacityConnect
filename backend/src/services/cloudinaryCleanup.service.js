@@ -1,6 +1,8 @@
 const crypto = require("node:crypto");
 const CloudinaryCleanupTask = require("../models/cloudinaryCleanupTask.model.js");
 const TrainerProfile = require("../models/trainerProfile.model.js");
+const Achievement = require("../models/achievement.model.js");
+const User = require("../models/user.model.js");
 const {
     deleteAuthenticatedFile,
     deleteLearningResourceFile,
@@ -208,7 +210,7 @@ const calculateRetryDelaySeconds = (attemptCount) => {
 const staleUnarmedQuery = (now) => ({
     active: true,
     armed: false,
-    reason: "upload_compensation",
+    reason: { $in: ["upload_compensation", "achievement_image_upload_compensation"] },
     lifecycle: {
         $in: ["intent_created", "uploaded", "saving"],
     },
@@ -219,7 +221,10 @@ const isStaleUnarmedEligible = (task, now = new Date()) => {
     if (!task || task.armed || task.active === false) {
         return false;
     }
-    if (task.reason !== "upload_compensation") {
+    if (![
+        "upload_compensation",
+        "achievement_image_upload_compensation",
+    ].includes(task.reason)) {
         return false;
     }
     if (!["intent_created", "uploaded", "saving"].includes(task.lifecycle)) {
@@ -279,8 +284,31 @@ const processOneCleanupTask = async ({
             "documents.publicId": task.publicId,
         });
 
-        if (stillReferenced) {
-            if (task.reason === "upload_compensation") {
+        const profileImageStillReferenced = [
+            "profile_image_upload_compensation",
+            "profile_image_replacement",
+            "profile_image_removal",
+        ].includes(task.reason)
+            ? await User.exists({
+                profileImagePublicId: task.publicId,
+            })
+            : false;
+        const achievementImageReasons = [
+            "achievement_image_upload_compensation",
+            "achievement_image_replacement",
+            "achievement_image_removal",
+            "achievement_deletion",
+            "achievement_image_url_replacement",
+        ];
+        const achievementStillReferenced = achievementImageReasons.includes(task.reason)
+            ? await Achievement.exists({ publicId: task.publicId })
+            : false;
+
+        if (stillReferenced || profileImageStillReferenced || achievementStillReferenced) {
+            if ([
+                "upload_compensation",
+                "achievement_image_upload_compensation",
+            ].includes(task.reason)) {
                 await completeCleanupTask(task._id, leaseToken);
                 return {
                     processed: true,
@@ -313,7 +341,17 @@ const processOneCleanupTask = async ({
             };
         }
 
-        const result = task.reason === "resource_deletion"
+        const result = [
+            "resource_deletion",
+            "profile_image_upload_compensation",
+            "profile_image_replacement",
+            "profile_image_removal",
+            "achievement_image_upload_compensation",
+            "achievement_image_replacement",
+            "achievement_image_removal",
+            "achievement_deletion",
+            "achievement_image_url_replacement",
+        ].includes(task.reason)
             ? await deleteLearningResourceFile({
                 publicId: task.publicId,
                 resourceType: task.resourceType,

@@ -313,12 +313,20 @@ const documentMimeTypes = [
     "image/png",
 ];
 
+const imageMimeTypes = ["image/jpeg", "image/png"];
+
 const documentUpload = multer({
     storage: documentStorage,
     fileFilter: fileFilterFor(documentMimeTypes),
     limits: {
         fileSize: configuredFileSize("DOCUMENT_UPLOAD_MAX_FILE_SIZE_MB"),
     },
+});
+
+const profileImageUpload = multer({
+    storage: multer.memoryStorage(),
+    fileFilter: fileFilterFor(imageMimeTypes),
+    limits: { fileSize: 2 * 1024 * 1024 },
 });
 
 module.exports = upload;
@@ -332,5 +340,7 @@ module.exports.validateUploadedFile = validateUploadedFile;
 module.exports.FILE_SIZE_LIMITS_MB = FILE_SIZE_LIMITS_MB;
 module.exports.allowedUploadMimeTypes = allowedUploadMimeTypes;
 module.exports.documentMimeTypes = documentMimeTypes;
+module.exports.imageMimeTypes = imageMimeTypes;
+module.exports.profileImageUpload = profileImageUpload;
 module.exports.configuredFileSize = configuredFileSize;
 module.exports.isFileWithinLimit = isFileWithinLimit;

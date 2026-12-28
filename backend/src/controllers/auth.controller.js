@@ -341,6 +341,7 @@ async function loginUser(req, res) {
                 role: user.role,
                 emailStatus: user.emailStatus,
                 approvalStatus: user.approvalStatus,
+                profileImage: user.profileImage || "",
             },
         });
 
@@ -402,6 +403,39 @@ async function logoutUser(req, res) {
     }
 }
 
+async function logoutAllSessions(req, res) {
+    try {
+        const user = await User.findById(req.user._id).select("+tokenVersion +passwordChangedAt");
+        if (!user) {
+            return res.status(401).json({ success: false, message: "Unauthorized" });
+        }
+
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
+        user.passwordChangedAt = new Date();
+        await user.save();
+
+        await AuthSession.updateMany(
+            { user: user._id, isRevoked: false, revokedAt: null },
+            { $set: { isRevoked: true, revokedAt: new Date() } }
+        );
+
+        res.cookie("token", "", {
+            maxAge: 0,
+            httpOnly: true,
+            ...cookieSecurityOptions(),
+            path: "/",
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "All sessions logged out successfully",
+        });
+    } catch (error) {
+        console.error("Logout-all failed:", error.message);
+        return res.status(500).json({ success: false, message: "Internal server error" });
+    }
+}
+
 async function getCurrentUser(req, res) {
     return res.status(200).json({
         success: true,
@@ -413,6 +447,7 @@ async function getCurrentUser(req, res) {
             emailStatus: req.user.emailStatus,
             approvalStatus: req.user.approvalStatus,
             accountStatus: req.user.accountStatus,
+            profileImage: req.user.profileImage || "",
         },
     });
 }
@@ -591,6 +626,7 @@ module.exports = {
     verifyEmail,
     loginUser,
     logoutUser,
+    logoutAllSessions,
     getCurrentUser,
     forgotPassword,
     resetPassword,

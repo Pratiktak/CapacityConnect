@@ -102,6 +102,36 @@ const uploadAuthenticatedFile = (
     });
 };
 
+const uploadPublicImage = (
+    fileBuffer,
+    originalFileName,
+    publicId,
+    folder = "capacity-connect/profile-images"
+) => {
+    return new Promise((resolve, reject) => {
+        const sanitizedName = sanitizeFileName(originalFileName);
+        const resolvedPublicId = publicId || `${randomUUID()}-${sanitizedName}`;
+        const stream = cloudinary.uploader.upload_stream(
+            {
+                resource_type: "image",
+                type: "upload",
+                folder,
+                public_id: resolvedPublicId,
+                unique_filename: true,
+                overwrite: false,
+            },
+            (error, result) => {
+                if (error) {
+                    console.error(summarizeCloudinaryError(error, "profile-image-upload"));
+                    return reject(wrapCloudinaryUploadError(error, "profile-image-upload"));
+                }
+                resolve(result);
+            }
+        );
+        stream.end(fileBuffer);
+    });
+};
+
 const getAuthenticatedDocumentUrl = ({
     publicId,
     originalName,
@@ -138,6 +168,7 @@ const deleteLearningResourceFile = ({
 module.exports = {
     uploadFile,
     uploadAuthenticatedFile,
+    uploadPublicImage,
     getAuthenticatedDocumentUrl,
     deleteAuthenticatedFile,
     deleteLearningResourceFile,

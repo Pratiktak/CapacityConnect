@@ -11,6 +11,7 @@ const {
     trainerDocumentUploadLimiter,
     learningResourceUploadLimiter,
     adminReportsLimiter,
+    profileImageUploadLimiter,
 } = require("../../src/middleware/userRateLimit.middleware.js");
 const { protectRoute, requireApprovedTrainer } = require("../../src/middleware/auth.middleware.js");
 
@@ -65,6 +66,16 @@ const assertRoleMiddleware = (handler, role) => {
 };
 
 test("operational limiters are attached after authentication and before uploads", () => {
+    const traineeImageHandlers = routeHandlers(require("../../src/routes/trainee.routes.js"), "post", "/profile/image");
+    assert.equal(traineeImageHandlers[0], protectRoute);
+    assertRoleMiddleware(traineeImageHandlers[1], "trainee");
+    assertLimiterBefore(traineeImageHandlers, profileImageUploadLimiter, "multer");
+
+    const trainerImageHandlers = routeHandlers(trainerRouter, "post", "/profile/image");
+    assert.equal(trainerImageHandlers[0], protectRoute);
+    assertRoleMiddleware(trainerImageHandlers[1], "trainer");
+    assertLimiterBefore(trainerImageHandlers, profileImageUploadLimiter, "multer");
+
     const documentUploadHandlers = routeHandlers(trainerRouter, "post", "/profile/documents");
     assert.equal(documentUploadHandlers[0], protectRoute);
     assertRoleMiddleware(documentUploadHandlers[1], "trainer");
