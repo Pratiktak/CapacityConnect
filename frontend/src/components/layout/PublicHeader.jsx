@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useAuthStore } from '../../stores/auth.store.js'
 import { scrollToTop } from '../../lib/locomotive.js'
 import ThemeToggle from '../ui/ThemeToggle.jsx'
+import Logo from '../ui/Logo.jsx'
 
 const PublicHeader = () => {
   const status = useAuthStore((state) => state.status)
@@ -10,20 +11,17 @@ const PublicHeader = () => {
   return (
     <header className="cc-app-header">
       <div className="cc-public-header-inner">
-        <Link
-          className="cc-public-brand"
+        <Logo
           to="/"
-          aria-label="Capacity Connect home"
+          className="cc-public-brand"
+          ariaLabel="Capacity Connect home"
           onClick={scrollToTop}
-        >
-          <span className="cc-sidebar-mark" aria-hidden="true">C</span>
-          <span>Capacity Connect</span>
-        </Link>
+        />
 
         <nav className="cc-public-nav" aria-label="Public navigation">
           <Link to="/#courses">Courses</Link>
-<Link to="/#announcements">Announcements</Link>
-<Link to="/#verify-certificate">Verify certificate</Link>
+          <Link to="/#announcements">Announcements</Link>
+          <Link to="/#verify-certificate">Verify certificate</Link>
           <Link to="/achievements">Achievements</Link>
         </nav>
 

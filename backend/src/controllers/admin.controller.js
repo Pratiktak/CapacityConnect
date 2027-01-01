@@ -785,58 +785,75 @@ const updateTrainerApproval = async (req, res) => {
         }
 
         // Validate rejection reason
-        if (approvalStatus === "rejected" && (!rejectionReason || !rejectionReason.trim())) {
+        if (
+            approvalStatus === "rejected" &&
+            (
+                typeof rejectionReason !== "string" ||
+                !rejectionReason.trim() ||
+                rejectionReason.trim().length > 1000
+            )
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Rejection reason is required",
+                message: "Rejection reason must be text between 1 and 1000 characters",
             });
         }
 
-        // Find the trainer
-        const trainer = await User.findOne({
-            _id: trainerId,
-            role: "trainer",
-        });
+        const updatedTrainer = await User.findOneAndUpdate(
+            {
+                _id: trainerId,
+                role: "trainer",
+                approvalStatus: "pending",
+            },
+            {
+                $set: {
+                    approvalStatus,
+                    rejectionReason: approvalStatus === "rejected" ? rejectionReason.trim() : "",
+                },
+            },
+            { returnDocument: 'after', runValidators: true }
+        ).select("_id fullName email approvalStatus rejectionReason");
 
-        if (!trainer) {
-            return res.status(404).json({
+        if (!updatedTrainer) {
+            const existingTrainer = await User.findOne({
+                _id: trainerId,
+                role: "trainer",
+            }).select("_id approvalStatus").lean();
+
+            if (!existingTrainer) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Trainer not found",
+                });
+            }
+
+            return res.status(409).json({
                 success: false,
-                message: "Trainer not found",
+                message: "Trainer application is no longer pending",
             });
         }
 
-        const approvalChanged = trainer.approvalStatus !== approvalStatus;
-
-        // Update approval status and rejection reason
-        trainer.approvalStatus = approvalStatus;
-
-        trainer.rejectionReason = approvalStatus === "rejected" ? rejectionReason.trim() : "";
-
-        await trainer.save();
-
-        if (approvalChanged) {
-            await notifyBestEffort([trainer._id], {
-                title: `Trainer ${approvalStatus}`,
-                message: approvalStatus === "approved"
-                    ? "Your trainer account has been approved."
-                    : `Your trainer account was rejected: ${trainer.rejectionReason}`,
-                type: "trainer_approval",
-                relatedId: trainer._id,
-                event: approvalStatus === "approved"
-                    ? "trainer-approved"
-                    : "trainer-rejected",
-            });
-        }
+        await notifyBestEffort([updatedTrainer._id], {
+            title: `Trainer ${approvalStatus}`,
+            message: approvalStatus === "approved"
+                ? "Your trainer account has been approved."
+                : `Your trainer account was rejected: ${updatedTrainer.rejectionReason}`,
+            type: "trainer_approval",
+            relatedId: updatedTrainer._id,
+            event: approvalStatus === "approved"
+                ? "trainer-approved"
+                : "trainer-rejected",
+        });
 
         return res.status(200).json({
             success: true,
             message: `Trainer ${approvalStatus} successfully`,
             trainer: {
-                _id: trainer._id,
-                fullName: trainer.fullName,
-                email: trainer.email,
-                approvalStatus: trainer.approvalStatus,
-                rejectionReason: trainer.rejectionReason,
+                _id: updatedTrainer._id,
+                fullName: updatedTrainer.fullName,
+                email: updatedTrainer.email,
+                approvalStatus: updatedTrainer.approvalStatus,
+                rejectionReason: updatedTrainer.rejectionReason,
             },
         });
 

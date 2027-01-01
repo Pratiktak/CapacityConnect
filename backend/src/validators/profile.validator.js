@@ -1,8 +1,30 @@
 const { body, param } = require("express-validator");
+const currentYear = new Date().getFullYear();
 
 const mongoParam = (name) => param(name)
     .isMongoId()
     .withMessage(`Invalid ${name}`);
+
+const dateOrderValidator = (laterField, earlierField, message) => body(laterField)
+    .optional({ nullable: true })
+    .isISO8601()
+    .bail()
+    .custom((laterValue, { req }) => {
+        if (laterValue == null) return true;
+        const laterTime = Date.parse(laterValue);
+        const earlierTime = Date.parse(req.body[earlierField]);
+        if (!Number.isFinite(laterTime) || !Number.isFinite(earlierTime)) return true;
+        if (laterTime < earlierTime) throw new Error(message);
+        return true;
+    });
+
+const experienceRoleOrTitleValidator = body().custom((value) => {
+    const { title, role } = value || {};
+    if (![title, role].some((value) => typeof value === "string" && value.trim())) {
+        throw new Error("Role or title is required");
+    }
+    return true;
+});
 
 const arrayEntryValidator = (field, allowedFields) => body(field)
     .optional()
@@ -36,9 +58,14 @@ const traineeProfileValidator = [
     body("qualifications").optional().isArray({ max: 30 }),
     arrayEntryValidator("qualifications", ["degree", "institution", "specialization", "passingYear"]),
     body("qualifications.*.degree").isString().trim().notEmpty().isLength({ max: 200 }),
-    body("qualifications.*.institution").optional().isString().trim().isLength({ max: 200 }),
+    body("qualifications.*.institution").isString().trim().notEmpty().isLength({ max: 200 }),
     body("qualifications.*.specialization").optional().isString().trim().isLength({ max: 200 }),
-    body("qualifications.*.passingYear").optional().isInt({ min: 1900, max: 2100 }).toInt(),
+    body("qualifications.*.passingYear").optional()
+        .custom((value) => /^\d{4}$/.test(String(value)))
+        .withMessage("Passing year must be a four-digit year")
+        .bail()
+        .isInt({ min: 1900, max: currentYear })
+        .toInt(),
     body("interests").optional().isArray({ max: 100 }),
     body("interests.*").isString().trim().isLength({ min: 1, max: 100 }),
     body("skills").optional().isArray({ max: 100 }),
@@ -54,10 +81,15 @@ const traineeProfileValidator = [
 ];
 
 const qualificationValidator = [
-    body("degree").trim().notEmpty().isLength({ max: 200 }),
-    body("institution").optional().isString().trim().isLength({ max: 200 }),
+    body("degree").isString().trim().notEmpty().isLength({ max: 200 }),
+    body("institution").isString().trim().notEmpty().isLength({ max: 200 }),
     body("specialization").optional().isString().trim().isLength({ max: 200 }),
-    body("passingYear").optional().isInt({ min: 1900, max: 2100 }).toInt(),
+    body("passingYear").optional()
+        .custom((value) => /^\d{4}$/.test(String(value)))
+        .withMessage("Passing year must be a four-digit year")
+        .bail()
+        .isInt({ min: 1900, max: currentYear })
+        .toInt(),
     body("document").optional({ nullable: true }).isMongoId(),
 ];
 
@@ -70,20 +102,21 @@ const skillValidator = [
 ];
 
 const certificateValidator = [
-    body("title").trim().notEmpty().isLength({ max: 200 }),
+    body("title").isString().trim().notEmpty().isLength({ max: 200 }),
     body("issuingOrganization").optional().isString().trim().isLength({ max: 200 }),
-    body("issueDate").optional({ nullable: true }).isISO8601(),
-    body("expiryDate").optional({ nullable: true }).isISO8601(),
+    body("issueDate").isISO8601().withMessage("Issue date is required and must be a valid date"),
+    dateOrderValidator("expiryDate", "issueDate", "Expiry date cannot be before issue date"),
     body("document").optional({ nullable: true }).isMongoId(),
 ];
 
 const experienceValidator = [
     body("title").optional().isString().trim().isLength({ max: 200 }),
-    body("organization").optional().isString().trim().isLength({ max: 200 }),
+    body("organization").isString().trim().notEmpty().isLength({ max: 200 }),
     body("role").optional().isString().trim().isLength({ max: 200 }),
-    body("startDate").optional({ nullable: true }).isISO8601(),
-    body("endDate").optional({ nullable: true }).isISO8601(),
+    body("startDate").isISO8601().withMessage("Start date is required and must be a valid date"),
+    dateOrderValidator("endDate", "startDate", "End date cannot be before start date"),
     body("description").optional().isString().trim().isLength({ max: 2000 }),
+    experienceRoleOrTitleValidator,
 ];
 
 const skillUpdateValidator = [
@@ -115,10 +148,15 @@ const qualificationUpdateValidator = [
         }
         return true;
     }),
-    body("degree").optional().trim().notEmpty().isLength({ max: 200 }),
-    body("institution").optional().isString().trim().isLength({ max: 200 }),
+    body("degree").isString().trim().notEmpty().isLength({ max: 200 }),
+    body("institution").isString().trim().notEmpty().isLength({ max: 200 }),
     body("specialization").optional().isString().trim().isLength({ max: 200 }),
-    body("passingYear").optional().isInt({ min: 1900, max: 2100 }).toInt(),
+    body("passingYear").optional()
+        .custom((value) => /^\d{4}$/.test(String(value)))
+        .withMessage("Passing year must be a four-digit year")
+        .bail()
+        .isInt({ min: 1900, max: currentYear })
+        .toInt(),
     body("document").optional({ nullable: true }).isMongoId(),
 ];
 
@@ -133,10 +171,10 @@ const certificateUpdateValidator = [
         }
         return true;
     }),
-    body("title").optional().trim().notEmpty().isLength({ max: 200 }),
+    body("title").isString().trim().notEmpty().isLength({ max: 200 }),
     body("issuingOrganization").optional().isString().trim().isLength({ max: 200 }),
-    body("issueDate").optional({ nullable: true }).isISO8601(),
-    body("expiryDate").optional({ nullable: true }).isISO8601(),
+    body("issueDate").isISO8601().withMessage("Issue date is required and must be a valid date"),
+    dateOrderValidator("expiryDate", "issueDate", "Expiry date cannot be before issue date"),
     body("document").optional({ nullable: true }).isMongoId(),
 ];
 
@@ -152,11 +190,12 @@ const experienceUpdateValidator = [
         return true;
     }),
     body("title").optional().isString().trim().isLength({ max: 200 }),
-    body("organization").optional().isString().trim().isLength({ max: 200 }),
+    body("organization").isString().trim().notEmpty().isLength({ max: 200 }),
     body("role").optional().isString().trim().isLength({ max: 200 }),
-    body("startDate").optional({ nullable: true }).isISO8601(),
-    body("endDate").optional({ nullable: true }).isISO8601(),
+    body("startDate").isISO8601().withMessage("Start date is required and must be a valid date"),
+    dateOrderValidator("endDate", "startDate", "End date cannot be before start date"),
     body("description").optional().isString().trim().isLength({ max: 2000 }),
+    experienceRoleOrTitleValidator,
 ];
 
 const documentValidator = [

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/client.js'
-import { getTraineeCourse, getTraineeCourseAssessments, getTraineeAssessmentAttempts } from '../../api/trainee.js'
+import { getTraineeAssessmentAttempts, getTraineeCourse, getTraineeCourseAssessments } from '../../api/trainee.js'
 import Badge from '../../components/ui/Badge.jsx'
 import Card from '../../components/ui/Card.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
@@ -10,12 +10,10 @@ import LoadingState from '../../components/ui/LoadingState.jsx'
 import PageHeader from '../../components/ui/PageHeader.jsx'
 import usePageMotion from '../../hooks/usePageMotion.js'
 
-const statusTone = { evaluated: 'success', 'in-progress': 'primary', expired: 'danger', submitted: 'muted' }
-
 const formatDate = (value) => {
-  if (!value) return 'Not set'
+  if (!value) return 'Not available'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Not set' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return Number.isNaN(date.getTime()) ? 'Not available' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
 const TraineeAssessmentsPage = () => {
@@ -30,13 +28,21 @@ const TraineeAssessmentsPage = () => {
   const loadAssessments = useCallback(async () => {
     setIsLoading(true)
     setError('')
+    setAttemptsByAssessment({})
     try {
       const [courseResponse, assessmentsResponse] = await Promise.all([getTraineeCourse(courseId), getTraineeCourseAssessments(courseId)])
       const nextAssessments = assessmentsResponse.data?.data || []
-      const attemptResponses = await Promise.all(nextAssessments.map((assessment) => getTraineeAssessmentAttempts(assessment._id)))
+      const attemptEntries = await Promise.all(nextAssessments.map(async (assessment) => {
+        try {
+          const attemptsResponse = await getTraineeAssessmentAttempts(assessment._id)
+          return [assessment._id, { attempts: attemptsResponse.data?.attempts || [], error: '' }]
+        } catch (requestError) {
+          return [assessment._id, { attempts: [], error: getApiErrorMessage(requestError) }]
+        }
+      }))
       setCourse(courseResponse.data?.data || null)
       setAssessments(nextAssessments)
-      setAttemptsByAssessment(Object.fromEntries(nextAssessments.map((assessment, index) => [assessment._id, attemptResponses[index].data?.attempts || []])))
+      setAttemptsByAssessment(Object.fromEntries(attemptEntries))
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
     } finally {
@@ -44,7 +50,9 @@ const TraineeAssessmentsPage = () => {
     }
   }, [courseId])
 
-  useEffect(() => { loadAssessments() }, [loadAssessments])
+  useEffect(() => {
+    loadAssessments()
+  }, [courseId, loadAssessments])
 
   usePageMotion({ rootRef: motionRef, isReady: !isLoading && !error && Boolean(course) })
 
@@ -54,8 +62,29 @@ const TraineeAssessmentsPage = () => {
 
   return (
     <div ref={motionRef} className="cc-page-stack">
-      <PageHeader eyebrow="Assessments" title={course.title || 'Course assessments'} description="Review available assessments and your attempt history." breadcrumbs={[{ label: 'Courses', to: '/trainee/courses' }, { label: course.title || 'Course', to: `/trainee/courses/${courseId}` }, { label: 'Assessments' }]} />
-      {assessments.length ? <div className="cc-assessment-list">{assessments.map((assessment) => { const attempts = attemptsByAssessment[assessment._id] || []; const activeAttempt = attempts.find((attempt) => attempt.status === 'in-progress'); const latestAttempt = attempts[0]; const canStart = Boolean(activeAttempt) || attempts.filter((attempt) => ['submitted', 'evaluated'].includes(attempt.status)).length < assessment.maxAttempts; return <Card key={assessment._id} className="cc-assessment-card cc-page-reveal"><div className="cc-assessment-card-heading"><div><span className="cc-type-eyebrow cc-page-eyebrow">{assessment.module ? 'Module assessment' : 'Course assessment'}</span><h2 className="cc-type-heading-3">{assessment.title}</h2></div><Badge tone={assessment.isRequired ? 'primary' : 'muted'}>{assessment.isRequired ? 'Required' : 'Optional'}</Badge></div>{assessment.description ? <p className="cc-type-body-md">{assessment.description}</p> : null}<div className="cc-assessment-meta"><span>{assessment.questions?.length || 0} questions</span><span>{assessment.duration} minutes</span><span>{assessment.totalMarks} marks · pass at {assessment.passingMarks}</span><span>Due: {formatDate(assessment.dueDate)}</span></div>{latestAttempt ? <div className="cc-assessment-attempt-summary"><span className="cc-type-body-sm">Latest attempt</span><Badge tone={statusTone[latestAttempt.status] || 'muted'}>{latestAttempt.status}</Badge>{typeof latestAttempt.score === 'number' && latestAttempt.status === 'evaluated' ? <span className="cc-type-body-sm">{latestAttempt.score}/{latestAttempt.totalMarks} · {latestAttempt.isPassed ? 'Passed' : 'Not passed'}</span> : null}<span className="cc-type-caption">{attempts.length}/{assessment.maxAttempts} attempts used</span></div> : <p className="cc-type-caption">No attempts yet · maximum {assessment.maxAttempts}</p>}{canStart ? <Link className="cc-button-primary cc-assessment-action" to={`/trainee/courses/${courseId}/assessments/${assessment._id}`}>{activeAttempt ? 'Resume assessment' : latestAttempt ? 'Try assessment again' : 'Start assessment'}</Link> : <p className="cc-type-caption">Maximum attempts reached.</p>}</Card> })}</div> : <EmptyState title="No assessments available" description="There are no published assessments available for this course." />}
+      <PageHeader title={course.title || 'Course assessments'} description="Review the assessments available for this course." breadcrumbs={[{ label: 'Courses', to: '/trainee/courses' }, { label: course.title || 'Course', to: `/trainee/courses/${courseId}` }, { label: 'Assessments' }]} />
+      {assessments.length ? <div className="cc-assessment-list">{assessments.map((assessment) => {
+        const attemptState = attemptsByAssessment[assessment._id] || { attempts: [], error: '' }
+        const attempts = attemptState.attempts
+        const activeAttempt = attempts.find((item) => item.status === 'in-progress')
+        const scoredAttempts = attempts.filter((item) => typeof item.score === 'number')
+        const bestAttempt = scoredAttempts.reduce((best, item) => (!best || item.score > best.score ? item : best), null)
+        const latestAttempt = attempts[0]
+        const usedAttempts = attempts.filter((item) => ['submitted', 'evaluated'].includes(item.status)).length
+        const attemptsExhausted = usedAttempts >= assessment.maxAttempts
+        const actionLabel = attemptState.error ? 'View results' : activeAttempt ? 'Resume' : attemptsExhausted ? 'View results' : latestAttempt ? 'Try again' : 'Start'
+
+        return <Card key={assessment._id} className="cc-assessment-card cc-page-reveal">
+          <div className="cc-assessment-card-heading">
+            <div><h2 className="cc-type-heading-3">{assessment.title}</h2></div>
+            <Badge tone={assessment.isRequired ? 'primary' : 'muted'}>{assessment.isRequired ? 'Required' : 'Optional'}</Badge>
+          </div>
+          {assessment.description ? <p className="cc-type-body-md">{assessment.description}</p> : null}
+          <div className="cc-assessment-meta"><span>{assessment.questions?.length || 0} questions</span><span>{assessment.duration} minutes</span><span>{assessment.totalMarks} marks · pass at {assessment.passingMarks}</span>{assessment.dueDate ? <span>Due date set</span> : null}</div>
+          <div className="cc-assessment-attempt-summary"><span>Best score: {bestAttempt ? `${bestAttempt.score}/${bestAttempt.totalMarks}` : '—'}</span><span>Last attempt: {latestAttempt ? `${formatDate(latestAttempt.submittedAt || latestAttempt.startedAt)} · ${latestAttempt.score != null ? `${latestAttempt.score}/${latestAttempt.totalMarks}` : '—'} · ${latestAttempt.isPassed ? 'Passed' : 'Not passed'}` : '—'}</span><span>Attempts used: {attemptState.error ? 'Unavailable' : `${usedAttempts}/${assessment.maxAttempts}`}</span></div>
+          <Link className="cc-button-primary cc-assessment-action" to={`/trainee/courses/${courseId}/assessments/${assessment._id}`}>{actionLabel}</Link>
+        </Card>
+      })}</div> : <EmptyState title="No assessments available" description="There are no published assessments available for this course." />}
       <Link className="cc-auth-link cc-course-back-link" to={`/trainee/courses/${courseId}/learn`}>Back to learning</Link>
     </div>
   )

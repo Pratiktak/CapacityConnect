@@ -17,7 +17,7 @@ const userSchema = new mongoose.Schema(
 
         password: {
             type: String,
-            required: true,
+            required: false,
             minlength: 8,
             trim: true,
         },
@@ -97,10 +97,38 @@ const userSchema = new mongoose.Schema(
             min: 0,
             select: false,
         },
+
+        oauthProviders: {
+            type: [{
+                provider: {
+                    type: String,
+                    enum: ["google", "github"],
+                    required: true,
+                },
+                providerId: {
+                    type: String,
+                    required: true,
+                },
+                email: {
+                    type: String,
+                    default: "",
+                },
+                linkedAt: {
+                    type: Date,
+                    default: Date.now,
+                },
+            }],
+            default: [],
+        },
     },
     {
         timestamps: true
     }
+);
+
+userSchema.index(
+    { "oauthProviders.provider": 1, "oauthProviders.providerId": 1 },
+    { unique: true, sparse: true }
 );
 
 const User = mongoose.model("User", userSchema);

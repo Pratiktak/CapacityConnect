@@ -3,9 +3,11 @@ const crypto = require("node:crypto");
 
 const Assessment = require("../models/assessment.model.js");
 const AssessmentAttempt = require("../models/assessmentAttempt.model.js");
+const Course = require("../models/course.model.js");
 const Enrollment = require("../models/enrollment.model.js");
 const CourseModule = require("../models/courseModule.model.js");
 const { calculateCourseCompletion } = require("../services/courseCompletion.service.js");
+const ApiError = require("../utils/ApiError.js");
 
 const SUBMISSION_CLAIM_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -523,15 +525,48 @@ const getMyAssessmentAttempts = async (req, res) => {
             });
         }
 
-        // Verify assessment exists
-        const assessment = await Assessment.findById(assessmentId)
-            .select("title totalMarks passingMarks duration");
+        // Only published assessments from published courses are visible to
+        // trainees. This endpoint must enforce the same access rules as the
+        // course assessment listing and assessment start endpoints because it
+        // can be called directly without those preceding requests.
+        const assessment = await Assessment.findOne({
+            _id: assessmentId,
+            status: "published",
+        }).select("title totalMarks passingMarks duration course module");
 
         if (!assessment) {
-            return res.status(404).json({
-                success: false,
-                message: "Assessment not found",
-            });
+            throw new ApiError(404, "Published assessment not found");
+        }
+
+        const course = await Course.findOne({
+            _id: assessment.course,
+            status: "published",
+        }).select("_id");
+
+        if (!course) {
+            throw new ApiError(404, "Published course not found");
+        }
+
+        const enrollment = await Enrollment.findOne({
+            course: course._id,
+            trainee: req.user._id,
+            status: { $in: ["enrolled", "completed"] },
+        }).select("_id");
+
+        if (!enrollment) {
+            throw new ApiError(403, "You are not enrolled in this course");
+        }
+
+        if (assessment.module) {
+            const courseModule = await CourseModule.findOne({
+                _id: assessment.module,
+                course: course._id,
+                status: "published",
+            }).select("_id");
+
+            if (!courseModule) {
+                throw new ApiError(404, "Published course module not found");
+            }
         }
 
         // Fetch attempts belonging to this trainee
@@ -543,13 +578,26 @@ const getMyAssessmentAttempts = async (req, res) => {
         return res.status(200).json({
             success: true,
             message: "Assessment attempts fetched successfully",
-            assessment,
+            assessment: {
+                _id: assessment._id,
+                title: assessment.title,
+                totalMarks: assessment.totalMarks,
+                passingMarks: assessment.passingMarks,
+                duration: assessment.duration,
+            },
             count: attempts.length,
             attempts,
         });
 
     } catch (error) {
         console.error("Get assessment attempts error:", error);
+
+        if (error instanceof ApiError) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message,
+            });
+        }
 
         return res.status(500).json({
             success: false,

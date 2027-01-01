@@ -125,6 +125,38 @@ const trainingRequirementSchema = new mongoose.Schema(
             ref: "User",
             default: null,
         },
+
+        reassignmentReason: {
+            type: String,
+            default: "",
+        },
+
+        reassignmentHistory: [{
+            fromTrainer: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: "User",
+                required: true,
+            },
+            toTrainer: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: "User",
+                required: true,
+            },
+            reason: {
+                type: String,
+                required: true,
+                trim: true,
+            },
+            reassignedBy: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: "User",
+                required: true,
+            },
+            reassignedAt: {
+                type: Date,
+                default: Date.now,
+            },
+        }],
     },
     {
         timestamps: true,

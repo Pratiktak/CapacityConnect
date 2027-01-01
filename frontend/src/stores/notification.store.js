@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import {
   getNotifications,
   getUnreadNotificationCount,
+  deleteNotification,
   markAllNotificationsAsRead,
   markNotificationAsRead,
 } from '../api/notifications.js'
@@ -13,6 +14,7 @@ export const useNotificationStore = create((set, get) => ({
   isInitialized: false,
   error: null,
   pendingReadIds: {},
+  pendingDeleteIds: {},
   isMarkingAll: false,
 
   fetchUnreadCount: async () => {
@@ -86,5 +88,33 @@ export const useNotificationStore = create((set, get) => ({
     }
   },
 
-  reset: () => set({ notifications: [], unreadCount: 0, isLoading: false, isInitialized: false, error: null, pendingReadIds: {}, isMarkingAll: false }),
+  deleteNotification: async (notificationId) => {
+    const current = get()
+    if (!current.notifications.some((notification) => notification._id === notificationId) || current.pendingDeleteIds[notificationId]) return null
+
+    set((state) => ({ pendingDeleteIds: { ...state.pendingDeleteIds, [notificationId]: true }, error: null }))
+    try {
+      const response = await deleteNotification(notificationId)
+      set((state) => {
+        const deletedNotification = state.notifications.find((notification) => notification._id === notificationId)
+        const notifications = state.notifications.filter((notification) => notification._id !== notificationId)
+        return {
+          notifications,
+          unreadCount: deletedNotification?.isRead
+            ? state.unreadCount
+            : notifications.filter((notification) => !notification.isRead).length,
+          pendingDeleteIds: Object.fromEntries(Object.entries(state.pendingDeleteIds).filter(([id]) => id !== notificationId)),
+        }
+      })
+      return response.data
+    } catch (error) {
+      set((state) => ({
+        error,
+        pendingDeleteIds: Object.fromEntries(Object.entries(state.pendingDeleteIds).filter(([id]) => id !== notificationId)),
+      }))
+      throw error
+    }
+  },
+
+  reset: () => set({ notifications: [], unreadCount: 0, isLoading: false, isInitialized: false, error: null, pendingReadIds: {}, pendingDeleteIds: {}, isMarkingAll: false }),
 }))

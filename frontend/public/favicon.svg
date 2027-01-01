@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="-4 -14 128 128" role="img" aria-label="Capacity Connect">
+  <defs>
+    <linearGradient id="ls0" gradientUnits="userSpaceOnUse" x1="45" y1="28" x2="75" y2="74">
+      <stop offset="0" stop-color="#8392AB"/>
+      <stop offset="1" stop-color="#515F74"/>
+    </linearGradient>
+    <linearGradient id="ls1" gradientUnits="userSpaceOnUse" x1="45" y1="28" x2="75" y2="74">
+      <stop offset="0" stop-color="#AAB2C6"/>
+      <stop offset="1" stop-color="#60697E"/>
+    </linearGradient>
+    <linearGradient id="ls2" gradientUnits="userSpaceOnUse" x1="45" y1="28" x2="75" y2="74">
+      <stop offset="0" stop-color="#E6E9EB"/>
+      <stop offset=".5" stop-color="#A0AEC3"/>
+      <stop offset="1" stop-color="#718BA3"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-width="9" stroke-linejoin="round">
+    <path transform="translate(-7 12)" stroke="url(#ls0)" d="M60 50C46 26 10 24 10 50C10 76 46 74 60 50C74 26 110 24 110 50C110 76 74 74 60 50Z"/>
+    <path stroke="url(#ls1)" d="M60 50C46 26 10 24 10 50C10 76 46 74 60 50C74 26 110 24 110 50C110 76 74 74 60 50Z"/>
+    <path transform="translate(7 -12)" stroke="url(#ls2)" d="M60 50C46 26 10 24 10 50C10 76 46 74 60 50C74 26 110 24 110 50C110 76 74 74 60 50Z"/>
+  </g>
+</svg>

@@ -8,9 +8,10 @@ export const updateTraineeProfile = (payload) => apiClient.put('/api/trainee/pro
 export const uploadTraineeProfileImage = (formData) => apiClient.post('/api/trainee/profile/image', formData)
 export const removeTraineeProfileImage = () => apiClient.delete('/api/trainee/profile/image')
 
-export const getTraineeCourses = ({ search = '', page = 1, limit = 10 } = {}) => {
+export const getTraineeCourses = ({ search = '', level = '', page = 1, limit = 10 } = {}) => {
   const params = { page, limit }
   if (search.trim()) params.search = search.trim()
+  if (level) params.level = level
   return apiClient.get('/api/trainee/courses', { params })
 }
 

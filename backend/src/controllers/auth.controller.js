@@ -12,6 +12,7 @@ const { generateToken, verifyToken, hashToken, cookieSecurityOptions } = require
 const generateEmailVerificationToken = require("../utils/emailVerification.js");
 const sendEmail = require("../utils/email.js");
 const normalizeEmail = require("../utils/normalizeEmail.js");
+const { notifyAdmins } = require("../services/notification.service.js");
 
 async function registerUser(req, res) {
     const session = await mongoose.startSession();
@@ -183,6 +184,16 @@ async function resendVerificationEmail(req, res) {
             Date.now() + 24 * 60 * 60 * 1000;
 
         await user.save();
+
+        if (user.role === "trainer") {
+            await notifyAdmins({
+                title: "New trainer registration",
+                message: `${user.fullName} verified their trainer account and is awaiting approval.`,
+                type: "trainer_approval",
+                relatedId: user._id,
+                event: "trainer-email-verified",
+            });
+        }
 
         verificationLink =
             `${process.env.CLIENT_URL}/verify-email?token=${verificationToken}`;

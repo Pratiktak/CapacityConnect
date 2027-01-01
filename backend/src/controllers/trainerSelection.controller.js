@@ -2,7 +2,8 @@ const mongoose = require("mongoose");
 
 const TrainerMatch = require("../models/trainerMatch.model.js");
 const TrainingRequirement = require("../models/traningRequirement.model.js");
-const { notifyBestEffort } = require("../services/notification.service.js");
+const Course = require("../models/course.model.js");
+const notificationService = require("../services/notification.service.js");
 const {
     calculateCurrentTrainerMatch,
 } = require("../services/trainerMatching.service.js");
@@ -209,7 +210,7 @@ const selectTrainer = async (req, res) => {
         }
 
         // Notify only after the assignment transaction has committed.
-        await notifyBestEffort([trainerId], {
+        await notificationService.notifyBestEffort([trainerId], {
             title: "Trainer selected",
             message: "You have been selected for a training requirement.",
             type: "course_assignment",
@@ -248,7 +249,151 @@ const selectTrainer = async (req, res) => {
     }
 };
 
+const reassignTrainer = async (req, res) => {
+    const session = await mongoose.startSession();
+    try {
+        const { requirementId } = req.params;
+        const { trainerId, reason } = req.body;
+        if (
+            !mongoose.Types.ObjectId.isValid(requirementId) ||
+            !mongoose.Types.ObjectId.isValid(trainerId)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid requirement ID or trainer ID",
+            });
+        }
+        if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 1000) {
+            return res.status(400).json({
+                success: false,
+                message: "Reassignment reason must be text between 1 and 1000 characters",
+            });
+        }
+
+        let reassignedRequirement;
+        let oldTrainerId;
+        let eligibilityConflict;
+        await session.withTransaction(async () => {
+            const requirement = await TrainingRequirement.findOne({
+                _id: requirementId,
+                status: "assigned",
+            }).session(session);
+            if (!requirement || !requirement.assignedTrainer) {
+                throw new Error("Requirement not found, closed, or not assigned");
+            }
+            oldTrainerId = String(requirement.assignedTrainer);
+            if (oldTrainerId === String(trainerId)) {
+                throw new Error("A different trainer is required");
+            }
+            const currentMatch = await calculateCurrentTrainerMatch({
+                requirement,
+                requirementId,
+                trainerId,
+                session,
+            });
+            if (!currentMatch.matchResults.isEligible) {
+                eligibilityConflict = {
+                    failedConditions: currentMatch.matchResults.mandatoryFailures,
+                };
+                return;
+            }
+            const trainerMatch = await TrainerMatch.findOne({
+                trainingRequirement: requirementId,
+                trainer: trainerId,
+            }).session(session);
+            if (trainerMatch) {
+                Object.assign(trainerMatch, currentMatch.matchData);
+                await trainerMatch.save({ session });
+            }
+            const course = await Course.findOne({
+                trainingRequirement: requirementId,
+                trainer: requirement.assignedTrainer,
+            }).session(session);
+            if (!course) {
+                throw new Error("Linked course not found");
+            }
+            requirement.assignedTrainer = trainerId;
+            requirement.reassignmentReason = reason.trim();
+            requirement.reassignmentHistory.push({
+                fromTrainer: oldTrainerId,
+                toTrainer: trainerId,
+                reason: reason.trim(),
+                reassignedBy: req.user._id,
+                reassignedAt: new Date(),
+            });
+            await requirement.save({ session });
+            course.trainer = trainerId;
+            await course.save({ session });
+            const oldTrainerMatch = await TrainerMatch.findOne({
+                trainingRequirement: requirementId,
+                trainer: oldTrainerId,
+            }).session(session);
+            if (oldTrainerMatch?.status === "selected") {
+                oldTrainerMatch.status = "matched";
+                await oldTrainerMatch.save({ session });
+            }
+            if (trainerMatch) {
+                trainerMatch.status = "selected";
+                await trainerMatch.save({ session });
+            } else {
+                const newMatch = new TrainerMatch({
+                    ...currentMatch.matchData,
+                    status: "selected",
+                });
+                await newMatch.save({ session });
+            }
+            reassignedRequirement = requirement;
+        });
+
+        if (eligibilityConflict) {
+            return res.status(409).json({
+                success: false,
+                message: "Trainer is no longer eligible for this requirement",
+                failedConditions: eligibilityConflict.failedConditions,
+            });
+        }
+        const reassignmentTimestamp = new Date().toISOString();
+        const reassignmentEvent = `trainer-reassigned:${reassignmentTimestamp}`;
+        await notificationService.notifyBestEffort([trainerId], {
+            title: "Trainer reassigned",
+            message: `You have been reassigned to a training requirement. Reason: ${reason.trim()}`,
+            type: "course_assignment",
+            relatedId: requirementId,
+            event: reassignmentEvent,
+        });
+        await notificationService.notifyBestEffort([oldTrainerId], {
+            title: "Training requirement reassigned",
+            message: `A training requirement assigned to you was reassigned to another trainer. Reason: ${reason.trim()}`,
+            type: "course_assignment",
+            relatedId: requirementId,
+            event: `trainer-reassignment-removed:${reassignmentTimestamp}`,
+        });
+        return res.status(200).json({
+            success: true,
+            message: "Trainer reassigned successfully",
+            data: reassignedRequirement,
+        });
+    } catch (error) {
+        const knownErrors = [
+            "Requirement not found, closed, or not assigned",
+            "A different trainer is required",
+            "Linked course not found",
+        ];
+        if (knownErrors.includes(error.message)) {
+            return res.status(400).json({ success: false, message: error.message });
+        }
+        console.error("Reassign trainer error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to reassign trainer",
+        });
+    } finally {
+        await session.endSession();
+    }
+};
+
 module.exports = {
     updateTrainerMatchStatus,
     selectTrainer,
+    reassignTrainer,
 };

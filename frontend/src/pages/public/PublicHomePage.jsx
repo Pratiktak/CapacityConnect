@@ -11,6 +11,10 @@ import Card from '../../components/ui/Card.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
+import { ArrowUp, UserRound } from 'lucide-react'
+import ScreenshotFrame from '../../components/ui/ScreenshotFrame.jsx'
+import { scrollToTopSmooth } from '../../lib/locomotive.js'
+import { useAuthStore } from '../../stores/auth.store.js'
 
 const initialData = {
   announcements: [],
@@ -52,7 +56,18 @@ const IllustrationPlaceholder = ({ label, variant = 'default' }) => (
   </div>
 )
 
+const AchievementImage = ({ src, alt, featured }) => {
+  const [failed, setFailed] = useState(false)
+  const className = featured ? 'is-featured' : 'is-compact'
+  if (!src || failed) {
+    return <div className={`cc-public-achievement-placeholder ${className}`} role="img" aria-label={`${alt} placeholder`}><span className="cc-type-caption">Achievement image</span></div>
+  }
+  return <img src={src} alt={alt} className={`cc-public-achievement-image ${className}`} loading="lazy" onError={() => setFailed(true)} />
+}
+
 const PublicHomePage = () => {
+  const authStatus = useAuthStore((state) => state.status)
+  const authUser = useAuthStore((state) => state.user)
   const [data, setData] = useState(initialData)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
@@ -81,10 +96,6 @@ const PublicHomePage = () => {
 
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
-
-  const handleBackToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
 
   const loadHome = useCallback(async () => {
     setError('')
@@ -149,6 +160,12 @@ const PublicHomePage = () => {
   ], [counts])
 
   const hasStatistics = !isLoading && !error && statistics.some((stat) => stat.value > 0)
+  const levelLabel = (value) => {
+    const text = String(value || 'Course').trim()
+    return text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : 'Course'
+  }
+  const isTrainee = authStatus === 'authenticated' && authUser?.role === 'trainee'
+  const showLoginCourseLinks = authStatus === 'unauthenticated' || authStatus === 'unreachable'
 
   const renderVerificationResult = () => {
     if (verification.status === 'error') {
@@ -216,8 +233,11 @@ const PublicHomePage = () => {
     if (reducedMotion) return undefined
 
     const context = gsap.context(() => {
-      gsap.fromTo(
-        '.cc-public-hero-copy > *',
+      const heroCopyItems = hero.querySelectorAll('.cc-public-hero-copy > *')
+      const heroArt = hero.querySelector('.cc-public-hero-art')
+
+      if (heroCopyItems.length) gsap.fromTo(
+        heroCopyItems,
         { opacity: 0, y: 24 },
         {
           opacity: 1,
@@ -229,8 +249,8 @@ const PublicHomePage = () => {
         },
       )
 
-      gsap.fromTo(
-        '.cc-public-hero-art',
+      if (heroArt) gsap.fromTo(
+        heroArt,
         { opacity: 0, y: 30, scale: 0.97 },
         {
           opacity: 1,
@@ -621,195 +641,78 @@ const PublicHomePage = () => {
         </div>
       </section>
 
-      {/* Roles */}
-      <section className="cc-public-section" aria-labelledby="roles-title">
-        <div className="cc-public-container">
-          <p className="cc-type-eyebrow cc-page-eyebrow cc-public-reveal">
-            Built around your role
-          </p>
-
-          <h2 id="roles-title" className="cc-type-heading-1 cc-public-reveal">
-            One platform, connected responsibilities.
-          </h2>
-
-          <div
-            className="cc-public-role-list"
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '64px',
-              marginTop: '40px',
-            }}
-          >
-            <div
-              className="cc-public-two-column cc-public-role-row cc-public-reveal"
-              style={{ alignItems: 'center', gap: '48px' }}
-            >
-              <div
-                className="cc-public-role-copy"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'flex-start',
-                  gap: '16px',
-                }}
-              >
-                <Badge>Trainee</Badge>
-                <h3 className="cc-type-heading-2">
-                  Take charge of your learning journey.
-                </h3>
-                <p className="cc-type-body-md">
-                  Request course enrollment, learn through structured topics, take
-                  assessments, track progress, receive certificates and share feedback.
-                </p>
-                <Link className="cc-button-primary cc-public-action" to="/register">
-                  Start learning
-                </Link>
-              </div>
-
-              <IllustrationPlaceholder label="Trainee image" />
-            </div>
-
-            <div
-              className="cc-public-two-column cc-public-role-row cc-public-role-row-reverse cc-public-reveal"
-              style={{ alignItems: 'center', gap: '48px' }}
-            >
-              <IllustrationPlaceholder label="Trainer image" />
-
-              <div
-                className="cc-public-role-copy"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'flex-start',
-                  gap: '16px',
-                }}
-              >
-                <Badge>Trainer</Badge>
-                <h3 className="cc-type-heading-2">
-                  Turn your expertise into structured training.
-                </h3>
-                <p className="cc-type-body-md">
-                  Build your profile with supporting documents, receive assignments,
-                  create modules, topics, resources and assessments, and monitor
-                  trainee progress.
-                </p>
-                <Link
-                  className="cc-button-primary cc-public-action"
-                  to="/register?role=trainer"
-                >
-                  Become a trainer
-                </Link>
-              </div>
-            </div>
-
-            <div
-              className="cc-public-two-column cc-public-role-row cc-public-reveal"
-              style={{ alignItems: 'center', gap: '48px' }}
-            >
-              <div
-                className="cc-public-role-copy"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'flex-start',
-                  gap: '16px',
-                }}
-              >
-                <Badge>Admin</Badge>
-                <h3 className="cc-type-heading-2">
-                  Coordinate training from one workspace.
-                </h3>
-                <p className="cc-type-body-md">
-                  Approve trainers, define training requirements, run trainer
-                  matching, review courses and monitor reports and platform activity.
-                </p>
-              </div>
-
-              <IllustrationPlaceholder label="Admin dashboard image" />
-            </div>
+      {/* Trainee workspace */}
+      <section className="cc-public-workspace-section cc-public-reveal" aria-labelledby="trainee-title">
+        <div className="cc-public-workspace-header">
+          <div className="cc-public-workspace-header-left">
+            <Badge>Trainee</Badge>
+            <h2 id="trainee-title" className="cc-type-heading-1">Take charge of your learning journey.</h2>
           </div>
+          <p className="cc-type-body-md">Request course enrollment, learn through structured topics, take assessments, track progress, receive certificates and share feedback.</p>
         </div>
+        <ScreenshotFrame src="/screenshots/trainee.png" alt="Trainee workspace screenshot" label="Trainee workspace screenshot" />
+        <div className="cc-public-workspace-actions">
+          <Link className="cc-button-primary cc-public-action" to="/register">Start learning →</Link>
+          <a className="cc-button-secondary cc-public-action" href="#courses">Browse courses</a>
+        </div>
+      </section>
+
+      {/* Trainer workspace */}
+      <section className="cc-public-workspace-section cc-public-reveal" aria-labelledby="trainer-title">
+        <div className="cc-public-workspace-header">
+          <div className="cc-public-workspace-header-left">
+            <Badge>Trainer</Badge>
+            <h2 id="trainer-title" className="cc-type-heading-1">Turn your expertise into structured training.</h2>
+          </div>
+          <p className="cc-type-body-md">Build your profile with supporting documents, receive assignments, create modules, topics, resources and assessments, and monitor trainee progress.</p>
+        </div>
+        <ScreenshotFrame src="/screenshots/trainer.png" alt="Trainer workspace screenshot" label="Trainer workspace screenshot" />
+        <div className="cc-public-workspace-actions">
+          <Link className="cc-button-primary cc-public-action" to="/register?role=trainer">Become a trainer →</Link>
+        </div>
+      </section>
+
+      {/* Admin workspace */}
+      <section className="cc-public-workspace-section cc-public-reveal" aria-labelledby="admin-title">
+        <div className="cc-public-workspace-header">
+          <div className="cc-public-workspace-header-left">
+            <Badge>Admin</Badge>
+            <h2 id="admin-title" className="cc-type-heading-1">Coordinate training from one workspace.</h2>
+          </div>
+          <p className="cc-type-body-md">Approve trainers, define training requirements, run trainer matching, review courses and monitor reports and platform activity.</p>
+        </div>
+        <ScreenshotFrame src="/screenshots/admin.png" alt="Admin workspace screenshot" label="Admin workspace screenshot" />
       </section>
 
       {/* Trainer matching */}
-      <section
-        className="cc-public-section cc-public-section-soft"
-        aria-labelledby="matching-title"
-      >
-        <div
-          className="cc-public-container cc-public-two-column"
-          style={{ alignItems: 'center', gap: '48px' }}
-        >
-          <div
-            className="cc-public-role-copy cc-public-reveal"
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'flex-start',
-              gap: '16px',
-            }}
-          >
-            <p className="cc-type-eyebrow cc-page-eyebrow">
-              Evidence-based selection
-            </p>
-
-            <h2 id="matching-title" className="cc-type-heading-1">
-              Match the right expertise to every requirement.
-            </h2>
-
-            <p className="cc-type-body-md">
-              Trainer matching scores skills, qualifications and certifications
-              using profile evidence.
-            </p>
-
-            <ul className="cc-public-feature-list">
-              <li>
-                <strong>Strong Match</strong>
-                <span>High alignment with the requirement.</span>
-              </li>
-              <li>
-                <strong>Partial Match</strong>
-                <span>Some requirements are met, but gaps remain.</span>
-              </li>
-              <li>
-                <strong>No Match</strong>
-                <span>The requirement is not sufficiently matched.</span>
-              </li>
-            </ul>
-
-            <p className="cc-type-body-sm">
-              Mandatory conditions determine eligibility; a high score cannot
-              override a failed requirement.
-            </p>
+      <section className="cc-public-workspace-section cc-public-reveal" aria-labelledby="matching-title">
+        <div className="cc-public-workspace-header">
+          <div className="cc-public-workspace-header-left">
+            <Badge>Evidence-based selection</Badge>
+            <h2 id="matching-title" className="cc-type-heading-1">Match the right expertise to every requirement.</h2>
           </div>
-
-          <div className="cc-public-reveal">
-            <IllustrationPlaceholder label="Trainer matching screen" />
-          </div>
+          <p className="cc-type-body-md">Trainer matching scores skills, qualifications and certifications using profile evidence.</p>
         </div>
+        <div className="cc-public-workspace-matches">
+          <div className="cc-public-workspace-match-card is-strong"><strong>Strong Match</strong><span>High alignment with the requirement.</span></div>
+          <div className="cc-public-workspace-match-card is-partial"><strong>Partial Match</strong><span>Some requirements are met, but gaps remain.</span></div>
+          <div className="cc-public-workspace-match-card is-none"><strong>No Match</strong><span>The requirement is not sufficiently matched.</span></div>
+          <p className="cc-type-body-sm cc-public-workspace-match-note">Mandatory conditions determine eligibility; a high score cannot override a failed requirement.</p>
+        </div>
+        <ScreenshotFrame src="/screenshots/matching.png" alt="Trainer matching workspace screenshot" label="Trainer matching workspace screenshot" />
       </section>
 
       {/* Published courses */}
-      <section id="courses" className="cc-public-section" aria-labelledby="courses-title">
-        <div className="cc-public-container">
-          <div className="cc-public-section-heading cc-public-reveal">
-            <div>
-              <p className="cc-type-eyebrow cc-page-eyebrow">
-                Discover learning
-              </p>
-              <h2 id="courses-title" className="cc-type-heading-1">
-                Published courses
-              </h2>
-            </div>
-
-            <p className="cc-type-body-md">
-              Explore available courses and find your next learning opportunity.
-            </p>
+      <section id="courses" className="cc-public-lower-section cc-public-reveal" aria-labelledby="courses-title">
+        <div className="cc-public-lower-container">
+          <div className="cc-public-lower-heading">
+            <p className="cc-type-eyebrow cc-page-eyebrow">Discover learning</p>
+            <h2 id="courses-title" className="cc-type-heading-1">Published courses</h2>
+            <p className="cc-type-body-md">Explore available courses and find your next learning opportunity.</p>
           </div>
 
           {isLoading ? <LoadingState label="Loading published courses…" /> : null}
-          {error ? <ErrorState message={error} onRetry={loadHome} /> : null}
+          {error ? <ErrorState message="Couldn't load this right now." onRetry={loadHome} /> : null}
 
           {!isLoading && !error && !home.courses.length ? (
             <EmptyState
@@ -819,43 +722,36 @@ const PublicHomePage = () => {
           ) : null}
 
           {!error && home.courses.length > 0 ? (
-            <div className="cc-public-card-grid">
+            <div className="cc-public-course-grid">
               {home.courses.slice(0, 6).map((course) => (
                 <Card
                   key={course._id}
-                  className="cc-public-course-card cc-public-spotlight-card cc-public-reveal"
+                  className="cc-public-course-card cc-public-spotlight-card"
                 >
-                  <div
-                    className="cc-public-card-accent cc-public-accent-sky"
-                    aria-hidden="true"
-                  />
-                  <p className="cc-type-eyebrow cc-page-eyebrow">
-                    {course.level || 'Course'}
-                  </p>
+                  <div className="cc-public-course-accent" aria-hidden="true" />
+                  <Badge>{levelLabel(course.level)}</Badge>
                   <h3 className="cc-type-heading-3">
                     {course.title || 'Untitled course'}
                   </h3>
                   <p className="cc-type-body-sm">
                     {course.description || 'Course details will be available soon.'}
                   </p>
-                  <p className="cc-type-caption cc-public-muted">
-                    Trainer: {course.trainerName || 'Not available'}
-                  </p>
+                  <div className="cc-public-course-footer">
+                    <span className="cc-type-caption cc-public-muted cc-public-course-trainer"><UserRound size={16} strokeWidth={1.8} aria-hidden="true" /><span>{course.trainerName || 'Not available'}</span></span>
+                    {isTrainee ? <Link className="cc-public-course-view" to={`/trainee/courses/${course._id}`}>View →</Link> : showLoginCourseLinks ? <Link className="cc-public-course-view" to="/login">View →</Link> : null}
+                  </div>
                 </Card>
               ))}
             </div>
           ) : null}
+          {isTrainee ? <div className="cc-public-lower-actions"><Link className="cc-auth-link" to="/trainee/courses">Browse all courses →</Link></div> : showLoginCourseLinks ? <div className="cc-public-lower-actions"><Link className="cc-auth-link" to="/login">Browse all courses →</Link></div> : null}
         </div>
       </section>
 
       {/* Certificate verification */}
-      <section
-        id="verify-certificate"
-        className="cc-public-section cc-public-section-soft"
-        aria-labelledby="verify-certificate-title"
-      >
-        <div className="cc-public-container cc-public-verify-grid">
-          <div className="cc-public-reveal">
+      <section id="verify-certificate" className="cc-public-lower-section cc-public-reveal" aria-labelledby="verify-certificate-title">
+        <div className="cc-public-lower-container cc-public-verify-band">
+          <div>
             <p className="cc-type-eyebrow cc-page-eyebrow">
               Certificate verification
             </p>
@@ -870,7 +766,7 @@ const PublicHomePage = () => {
             </p>
           </div>
 
-          <Card className="cc-public-verify-card cc-public-reveal">
+          <div className="cc-public-verify-card">
             <form onSubmit={handleVerifyCertificate} noValidate>
               <label
                 className="cc-type-body-sm cc-public-form-label"
@@ -913,47 +809,35 @@ const PublicHomePage = () => {
               ) : null}
               {renderVerificationResult()}
             </div>
-          </Card>
+          </div>
         </div>
       </section>
 
-      {/* Announcements */}
-      <section
-        id="announcements"
-        className="cc-public-section"
-        aria-labelledby="announcements-title"
-      >
-        <div className="cc-public-container">
-          <div className="cc-public-section-heading cc-public-reveal">
-            <div>
-              <p className="cc-type-eyebrow cc-page-eyebrow">
-                Latest updates
-              </p>
-              <h2 id="announcements-title" className="cc-type-heading-1">
-                Announcements
-              </h2>
+      {/* Announcements and achievements */}
+      <section id="announcements" className="cc-public-lower-section cc-public-reveal" aria-labelledby="announcements-title">
+        <div className={`cc-public-lower-container cc-public-news-grid ${home.announcements.length === 0 || home.achievements.length === 0 ? 'has-empty' : ''}`}>
+          <div className={`cc-public-news-column ${home.announcements.length === 0 ? 'is-empty' : ''}`}>
+            <div className="cc-public-news-heading cc-public-news-heading-announcements">
+              <p className="cc-type-eyebrow cc-page-eyebrow">Latest updates</p>
+              <h2 id="announcements-title" className="cc-type-heading-1">Announcements</h2>
             </div>
 
-            <p className="cc-type-body-md">
-              Stay updated with the latest platform news and important notices.
-            </p>
-          </div>
-
           {isLoading ? <LoadingState label="Loading announcements…" /> : null}
+          {error ? <ErrorState message="Couldn't load this right now." onRetry={loadHome} /> : null}
 
           {!isLoading && !error && home.announcements.length > 0 ? (
-            <div className="cc-public-announcements">
+            <div className="cc-public-announcement-list">
               {home.announcements.slice(0, 3).map((announcement) => (
-                <Card
+                <div
                   key={announcement._id || `${announcement.title}-${announcement.publishedAt}`}
-                  className="cc-public-reveal cc-public-spotlight-card"
+                  className="cc-public-announcement-row"
                 >
                   <p className="cc-type-caption cc-public-muted">
                     {formatDate(announcement.publishedAt)}
                   </p>
                   <h3 className="cc-type-heading-3">{announcement.title}</h3>
                   <p className="cc-type-body-sm">{announcement.message}</p>
-                </Card>
+                </div>
               ))}
             </div>
           ) : null}
@@ -964,63 +848,36 @@ const PublicHomePage = () => {
               description="Important platform updates and notices will appear here."
             />
           ) : null}
-        </div>
-      </section>
-
-      {/* Achievements */}
-      <section
-        className="cc-public-section cc-public-section-soft"
-        aria-labelledby="achievements-title"
-      >
-        <div className="cc-public-container">
-          <div className="cc-public-section-heading cc-public-reveal">
-            <div>
-              <p className="cc-type-eyebrow cc-page-eyebrow">
-                Recognition
-              </p>
-              <h2 id="achievements-title" className="cc-type-heading-1">
-                Recent achievements
-              </h2>
+          </div>
+          <div className={`cc-public-news-column ${home.achievements.length === 0 ? 'is-empty' : ''}`}>
+            <div className="cc-public-news-heading cc-public-news-heading-achievements">
+              <p className="cc-type-eyebrow cc-page-eyebrow">Recognition</p>
+              <h2 id="achievements-title" className="cc-type-heading-1">Recent achievements</h2>
+              <Link className="cc-auth-link" to="/achievements">View all →</Link>
             </div>
 
-            <Link className="cc-auth-link" to="/achievements">
-              View all
-            </Link>
-          </div>
-
           {isLoading ? <LoadingState label="Loading achievements…" /> : null}
+          {error ? <ErrorState message="Couldn't load this right now." onRetry={loadHome} /> : null}
 
           {!isLoading && !error && home.achievements.length > 0 ? (
-            <div className="cc-public-card-grid">
-              {home.achievements.slice(0, 3).map((achievement) => (
-                <Card
+            <div className="cc-public-achievement-list">
+              {home.achievements.slice(0, 3).map((achievement, index) => (
+                <div
                   key={achievement._id}
-                  className="cc-public-achievement-card cc-public-reveal cc-public-spotlight-card"
+                  className={`cc-public-achievement-row ${index === 0 ? 'is-featured' : 'is-compact'}`}
                 >
-                  {achievement.imageUrl ? (
-                    <img
-                      src={achievement.imageUrl}
-                      alt={achievement.title || 'Achievement'}
-                      className="cc-public-achievement-image"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <IllustrationPlaceholder
-                      label="Achievement image"
-                      variant="small"
-                    />
-                  )}
+                  <AchievementImage src={achievement.imageUrl} alt={achievement.title || 'Achievement'} featured={index === 0} />
 
-                  <p className="cc-type-caption cc-public-muted">
+                  {index === 0 ? <p className="cc-type-caption cc-public-muted">
                     {formatDate(achievement.createdAt)}
-                  </p>
+                  </p> : null}
                   <h3 className="cc-type-heading-3">
                     {achievement.title || 'Achievement'}
                   </h3>
-                  <p className="cc-type-body-sm">
+                  {index === 0 ? <p className="cc-type-body-sm">
                     {achievement.description || 'Achievement details will be available soon.'}
-                  </p>
-                </Card>
+                  </p> : <p className="cc-type-caption cc-public-muted">{formatDate(achievement.createdAt)}</p>}
+                </div>
               ))}
             </div>
           ) : null}
@@ -1031,6 +888,7 @@ const PublicHomePage = () => {
               description="Published achievements will appear here when available."
             />
           ) : null}
+          </div>
         </div>
       </section>
 
@@ -1129,11 +987,11 @@ const PublicHomePage = () => {
         <button
           type="button"
           className="cc-back-to-top"
-          onClick={handleBackToTop}
+          onClick={scrollToTopSmooth}
           aria-label="Back to top"
           title="Back to top"
         >
-          ↑
+          <ArrowUp size={16} strokeWidth={1.8} />
         </button>
       ) : null}
     </>

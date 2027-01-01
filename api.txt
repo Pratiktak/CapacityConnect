@@ -18,6 +18,49 @@ router.get("/trainers/:trainerId/profile", protectRoute, authorizeRoles("admin")
 // Get all trainers 
 router.get("/trainers", protectRoute, authorizeRoles("admin"), getAllTrainers);
 
+// Admin trainer credential documents
+// GET /api/admin/trainers/:trainerId/documents
+// Required role: admin. trainerId must be a MongoDB ObjectId.
+// Response: { success, message, data[] }, where each document is serialized
+// without credential-operation internals and includes its verification status.
+// 400: invalid trainerId; 404: trainer profile not found.
+router.get("/trainers/:trainerId/documents", protectRoute, authorizeRoles("admin"), getAdminTrainerDocuments);
+
+// GET /api/admin/trainers/:trainerId/documents/:docId/url
+// Required role: admin. Both IDs must be MongoDB ObjectIds.
+// Response: { success, message, data: { url, expiresInSeconds: 300 } }.
+// The URL is an authenticated short-lived document URL.
+// 400: invalid IDs; 404: trainer profile or credential document not found.
+router.get("/trainers/:trainerId/documents/:docId/url", protectRoute, authorizeRoles("admin"), getAdminDocumentUrl);
+
+// PATCH /api/admin/trainers/:trainerId/documents/:docId/verify
+// Required role: admin. Body: { status: "verified" | "rejected", remarks? }.
+// remarks is required and non-empty when status is rejected.
+// Response: { success, message, data: serialized credential document }.
+// 400: invalid IDs/status or missing rejection remarks; 404: profile/document missing.
+router.patch("/trainers/:trainerId/documents/:docId/verify", protectRoute, authorizeRoles("admin"), verifyTrainerDocument);
+
+// Admin master data: skills and competencies
+// All routes require role=admin. List query: search (trimmed, max 100),
+// status=active|inactive, page (default 1), limit (default 20, maximum 100).
+// List response: { success, message, count, page, limit, totalPages, data[] }.
+// Create body: { name } or { name, status: "active" | "inactive" }.
+// Create response: { success, message, data: item }; duplicate names return 409.
+// Item responses use { success, message, data: item }.
+// Update body may contain name and/or status; delete returns { success, message }.
+// IDs must be MongoDB ObjectIds. Delete returns 409 when profiles or requirements
+// reference the item.
+GET /api/admin/skills
+GET /api/admin/skills/:skillId
+POST /api/admin/skills
+PUT /api/admin/skills/:skillId
+DELETE /api/admin/skills/:skillId
+GET /api/admin/competencies
+GET /api/admin/competencies/:competencyId
+POST /api/admin/competencies
+PUT /api/admin/competencies/:competencyId
+DELETE /api/admin/competencies/:competencyId
+
 // Admin user management
 // GET /api/admin/users
 // Required role: admin
@@ -170,6 +213,20 @@ router.get("/enrollments/pending", protectRoute, authorizeRoles("admin"), getPen
 // Update enrollment status (approve or reject)
 router.patch("/enrollments/:enrollmentId/status", protectRoute, authorizeRoles("admin"), updateEnrollmentStatus);
 
+// Cloudinary cleanup queue
+// GET /api/admin/cloudinary-cleanup
+// Required role: admin. Query: status=pending|processing|completed|failed,
+// page (default 1), limit (default 20, maximum 100).
+// Response: { success, message, count, page, limit, totalPages, data[] }.
+// Each task exposes publicId, resourceType, reason, status, attemptCount,
+// nextRetryAt, createdAt and updatedAt.
+// POST /api/admin/cloudinary-cleanup/:taskId/retry
+// Required role: admin. taskId must be a MongoDB ObjectId.
+// Response: { success, message, data: { _id, publicId, resourceType, reason,
+// status, attemptCount, nextRetryAt } }.
+router.get("/cloudinary-cleanup", protectRoute, authorizeRoles("admin"), cleanupListValidator, validate, getCleanupTasks);
+router.post("/cloudinary-cleanup/:taskId/retry", protectRoute, authorizeRoles("admin"), cleanupTaskIdValidator, validate, retryCleanupTaskController);
+
 // Create a new training requirement
 router.post("/training-requirements", protectRoute, authorizeRoles("admin"), trainingRequirementValidator, validate, createTrainingRequirement);
 // Get all training requirements
@@ -181,6 +238,23 @@ router.patch("/training-requirements/:requirementId", protectRoute, authorizeRol
 // Close a training requirement
 router.patch("/training-requirements/:requirementId/close", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), validate, closeTrainingRequirement);
 
+// Training requirements
+// POST /api/admin/training-requirements body: title (3-150), description
+// (required, max 2000), optional department (max 100), requiredSkills (1-30
+// objects with name 2-80, optional active skill/competency ObjectIds,
+// minimumProficiency beginner|intermediate|advanced|expert and isMandatory),
+// requiredQualifications/mandatoryQualifications (maximum 20),
+// requiredCertifications/mandatoryCertifications (maximum 20),
+// minimumCompetencyLevel { level, isMandatory }, industry/teaching experience
+// values 0-50 with boolean mandatory flags, and optional scoringWeights.
+// Response: { success, message, trainingRequirement }.
+// GET /api/admin/training-requirements/:requirementId response:
+// { success, trainingRequirement } with createdBy and assignedTrainer populated.
+// PATCH /api/admin/training-requirements/:requirementId accepts the editable
+// fields above optionally and status=draft|open. Response has trainingRequirement.
+// Close returns { success, message, data: requirement } and enforces backend
+// restrictions on published courses and assignment.
+
 // Get trainers matching traning-requirements
 router.get("/training-requirements/:requirementId/matches", protectRoute, authorizeRoles("admin"), getTrainerMatchesController);
 // Get saved trainer matches for a training requirement
@@ -191,6 +265,36 @@ router.patch("/training-requirements/:requirementId/matches/:trainerId/status", 
 // Select and assign a trainer
 router.patch("/training-requirements/:requirementId/matches/:trainerId/select", protectRoute, authorizeRoles("admin"), selectTrainer);
 
+// Get only eligible trainers available for reassignment, excluding the current
+// trainer. The matching service calculates fresh current results.
+// GET /api/admin/training-requirements/:requirementId/reassignment-trainers
+// returns { success, message, data[] } with trainerId, fullName, email,
+// totalScore, category and isEligible.
+
+// Reassign an assigned requirement to another eligible trainer. The trainer
+// does not need to be shortlisted. A fresh eligibility calculation runs inside
+// the transaction.
+// Body: { trainerId: mongoId, reason: string 1..1000 }. A fresh eligibility
+// check runs in the transaction. The linked course trainer moves to the new
+// trainer; learner enrollments/progress are unchanged. Closed requirements,
+// same-trainer requests and ineligible trainers are refused. Ineligible
+// responses return 409 with failedConditions. Response:
+// { success, message, data }.
+router.patch("/training-requirements/:requirementId/reassign", protectRoute, authorizeRoles("admin"), reassignTrainer);
+
+// Trainer matching
+// GET /api/admin/training-requirements/:requirementId/matches returns
+// { success, message, data: current calculated match results }.
+// GET /api/admin/training-requirements/:requirementId/saved-matches returns
+// { success, message, totalMatches, data[] } with populated trainer and
+// requirement display fields.
+// PATCH .../matches/:trainerId/status body: { status: "shortlisted" | "rejected" }.
+// Ineligible trainers cannot be shortlisted; assigned/closed requirements
+// cannot be changed. Response: { success, message, data: trainerMatch }.
+// PATCH .../matches/:trainerId/select has no body. The requirement must be open,
+// the trainer eligible and shortlisted; success assigns the trainer and returns
+// { success, message, data: trainerMatch }.
+
 // Get dashboard summary for the admin
 router.get("/dashboard", protectRoute, authorizeRoles("admin"), getAdminDashboard);
 
@@ -199,19 +303,27 @@ ANNOUNCEMENT API ---------------------------------------------------------------
 // GET /api/announcements/admin/all
 // Required role: admin. Fixed route declared before /:announcementId.
 // Filters: status=draft|published|archived, targetAudience=all|trainer|trainee,
-// search, page and limit (maximum 100).
+// search (title/message), page (default 1) and limit (default 20, maximum 100).
+// Response: { success, message, count, page, limit, totalPages, data[] }.
 router.get("/admin/all", protectRoute, authorizeRoles("admin"), getAdminAnnouncements);
-// Get announcements for logged-in user
+// GET /api/announcements (authenticated any role). Returns published,
+// non-expired announcements targeted to all or req.user.role:
+// { success, message, count, data[] }.
 router.get("/", protectRoute, getAnnouncements);
-// Create announcement (Admin only)
+// POST /api/announcements (admin). Body: { title, message,
+// targetAudience?: all|trainer|trainee, expiresAt?: ISO date|null }.
+// Title/message are required non-empty strings and expiry, when present, must
+// be future. New records are draft. Response: { success, message, data }.
 router.post("/", protectRoute, authorizeRoles("admin"), createAnnouncement);
 // GET /api/announcements/:announcementId (authenticated)
 // Admins may read any state. Other users receive only published, non-expired
 // announcements targeted to all or their role; all other cases return 404.
+// Response: { success, message, data: announcement }.
 router.get("/:announcementId", protectRoute, getAnnouncementById);
 // PATCH /api/announcements/:announcementId (admin, draft only)
 // Editable fields: title, message, targetAudience, expiresAt. Expiry must be
-// null or a valid future date; published/archived announcements return 409.
+// null or a valid future date; null clears an existing expiry. Published or
+// archived announcements return 409. Response: { success, message, data }.
 router.patch("/:announcementId", protectRoute, authorizeRoles("admin"), updateAnnouncement);
 // Publish announcement (Admin only)
 router.patch("/:announcementId/publish", protectRoute, authorizeRoles("admin"), announcementParam, validate, publishAnnouncement);
@@ -220,26 +332,41 @@ router.patch("/:announcementId/archive", protectRoute, authorizeRoles("admin"), 
 
 ACHIEVEMENT API -----------------------------------------------------------------------
 
-// GET /api/achievements (public): published achievements only, paginated.
+// GET /api/achievements (public): published achievements only, paginated with
+// page default 1 and limit default 20 (maximum 100). Response:
+// { success, message, count, page, limit, totalPages, data[] } where public
+// fields are _id, title, description, imageUrl and createdAt.
 // GET /api/achievements/:achievementId (public): published item only; draft and
-// archived items return 404.
-// POST /api/achievements (admin): create draft/published achievement.
+// archived items return 404. Response: { success, message, data } with the same
+// public fields.
+// POST /api/achievements (admin): body title and description are required
+// non-empty strings; imageUrl, when supplied, must be a safe http/https URL.
+// The create validator does not define a status field; the controller defaults
+// status to draft but reads a supplied status value. Response:
+// { success, message, data: adminAchievement }.
 // PATCH /api/achievements/:achievementId (admin): edit title, description,
-// imageUrl and status.
+// imageUrl and status. Response: { success, message, data: adminAchievement }.
 // PATCH /api/achievements/:achievementId/archive (admin): archive; archived
-// records keep their image and public URL.
+// records keep their image and public URL. Response: { success, message,
+// data: adminAchievement }.
 // POST /api/achievements/:achievementId/image (admin): upload or replace a
-// JPEG/PNG achievement image (multipart field `file`, max 2 MB). Authentication,
-// CSRF and the user-keyed upload limiter run before multipart parsing.
+// JPEG/PNG achievement image (multipart field `file`, Multer max 2 MiB).
+// Authentication, CSRF and the user-keyed 20-per-15-minute upload limiter run
+// before multipart parsing. File signatures are checked. Response:
+// { success, message, data: adminAchievement }.
 // DELETE /api/achievements/:achievementId/image (admin): remove the achievement
-// image and queue Cloudinary cleanup by its stored public ID.
+// image and queue Cloudinary cleanup by its stored public ID. Response:
+// { success, message, data: adminAchievement }.
 // DELETE /api/achievements/:achievementId (admin): delete an achievement and
 // queue cleanup for its stored Cloudinary image public ID. Archiving keeps the
-// image and public URL.
+// image and public URL. Response: { success, message }.
 // GET /api/achievements/admin/all (admin): all statuses with status/search and
-// pagination filters. Public image URLs accept only http/https URLs without
-// credentials, script/HTML content or unsupported schemes. Cloudinary public IDs
-// are server-only and are never accepted from or returned to clients.
+// pagination filters; status is draft|published|archived, search matches title
+// or description, page defaults to 1 and limit defaults to 20 (maximum 100).
+// Response: { success, message, count, page, limit, totalPages, data[] }.
+// Public image URLs accept only http/https URLs without credentials,
+// script/HTML content or unsupported schemes. Cloudinary public IDs are
+// server-only and are never accepted from or returned to clients.
 
 PUBLIC HOME API -----------------------------------------------------------------------
 
@@ -314,6 +441,19 @@ router.post("/api/auth/logout", logoutUser);
 router.post("/api/auth/logout-all", protectRoute, logoutAllSessions);
 router.get("/api/auth/me", protectRoute, getCurrentUser);
 
+// OAuth authentication
+// GET /api/auth/oauth/google/start?role=<trainee|trainer>
+// GET /api/auth/oauth/github/start?role=<trainee|trainer>
+// role is optional for login existing accounts and required for a new signup.
+// Admin role is rejected. Start routes create secure state/PKCE cookies and
+// redirect to the provider.
+// GET /api/auth/oauth/google/callback
+// GET /api/auth/oauth/github/callback
+// Callback routes validate state/PKCE, provider identity and verified email,
+// safely link verified email/password accounts, create trainee/trainer profiles
+// for new users, issue the existing JWT/AuthSession cookie, and redirect to
+// /oauth/callback on the frontend. Existing roles/approval statuses are kept.
+
 API DOCUMENTATION NOTE
 ----------------------
 
@@ -335,17 +475,27 @@ CERTIFICATE API ----------------------------------------------------------------
 // GET /api/certificates/verify/:certificateId
 // No authentication required. Valid response format is preserved. Revoked
 // responses include status=revoked, revokeReason and revokedAt, with no file URL.
+// Response data contains isValid, certificateId, traineeName, courseName,
+// issuedAt, status and revoked fields when applicable.
 router.get("/verify/:certificateId", verifyCertificate);
 
 // Generate certificate for a completed course
+// POST /api/certificates/:courseId/generate (trainee). No body. The course must
+// be complete, enrollment status completed, and progress completion 100% with
+// completedAt. Certificate records are permanent; an existing record including
+// revoked returns 409. Response: { success, message, data: publicCertificate }.
 router.post("/:courseId/generate", protectRoute, authorizeRoles("trainee"), generateCertificate);
 // Get all certificates of the logged-in trainee
+// GET /api/certificates (trainee). Response: { success, message, count, data[] }.
+// Certificate file URLs and Cloudinary public IDs are excluded.
 router.get("/", protectRoute, authorizeRoles("trainee"), getMyCertificates);
 // Download by MongoDB certificate _id. Owner trainee or admin only. Owners
 // cannot download revoked certificates; admins may download them. New files
 // use authenticated Cloudinary storage and a 5-minute signed URL generated
 // after authorization/revocation checks. Legacy public certificates retain
 // their existing public URL until separately migrated.
+// Response: { success, message, data: { url, expiresInSeconds } }; signed
+// authenticated files use 300 seconds and legacy public URLs use null.
 router.get("/:id/download", protectRoute, authorizeRoles("trainee", "admin"), downloadCertificate);
 
 ADMIN CERTIFICATE AND FEEDBACK API -----------------------------------------------
@@ -370,24 +520,47 @@ router.get("/feedback", protectRoute, authorizeRoles("admin"), getAdminFeedback)
 
 FEEDBACK API -----------------------------------------------------------------------
 
-// Submit feedback (Trainee only)
+// POST /api/feedback/:courseId (trainee). Body: { courseRating: integer 1..5,
+// trainerRating: integer 1..5, comment?: string max 1000 }. The trainee must
+// have a completed enrollment, the course must have an assigned trainer, and
+// only one record per trainee/course is allowed. Response:
+// { success, message, data: feedback }.
 router.post("/:courseId", protectRoute, authorizeRoles("trainee"), submitFeedback);
-// Get logged-in trainee's feedback
+// GET /api/feedback/my (trainee). Response: { success, message, count, data[] }
+// with populated course title/description and trainer fullName. No pagination.
 router.get("/my", protectRoute, authorizeRoles("trainee"), getMyFeedback);
 // Get feedback for a course (Trainer/Admin)
+// GET /api/feedback/course/:courseId
+// Requires an authenticated trainer or admin. Trainers may only read their own
+// course feedback; admins may read any course. The route also runs the approved
+// trainer middleware, which bypasses approval for admins.
+// Response: { success, message, summary: { totalFeedback, averageCourseRating,
+// averageTrainerRating }, data[] } containing visible feedback with populated
+// trainee and trainer display names. 400: invalid courseId; 403: trainer does
+// not own the course; 404: course not found.
 router.get("/course/:courseId", protectRoute, authorizeRoles("trainer", "admin"), getCourseFeedback);
 // Admin can hide or restore feedback
+// PATCH /api/feedback/:feedbackId/status
+// Admin body: { status: "visible" | "hidden" }.
+// Response: { success, message, data: feedback }. 400: invalid ID/status;
+// 404: feedback not found.
 router.patch("/:feedbackId/status", protectRoute, authorizeRoles("admin"), updateFeedbackStatus);
 
 NOTIFICATION API -----------------------------------------------------------------------
 
-// Get all notifications for logged-in user
+// GET /api/notifications (any authenticated role). Response:
+// { success, message, count, data[] }, newest first and restricted to the
+// authenticated recipient. No pagination/filter query exists.
 router.get("/", protectRoute, getMyNotifications);
-// Get unread notification count
+// GET /api/notifications/unread-count (any authenticated role).
+// Response: { success, message, data: { unreadCount } }.
 router.get("/unread-count", protectRoute, getUnreadNotificationCount);
-// Mark all notifications as read
+// PATCH /api/notifications/read-all (any authenticated role). No body.
+// Response: { success, message, modifiedCount }.
 router.patch("/read-all", protectRoute, markAllNotificationsAsRead);
-// Mark one notification as read
+// PATCH /api/notifications/:notificationId/read (any authenticated role).
+// Only the recipient may update it. Response: { success, message,
+// data: notification }.
 router.patch("/:notificationId/read", protectRoute, markNotificationAsRead);
 // Delete one notification owned by the logged-in user
 // DELETE /api/notifications/:notificationId
@@ -407,6 +580,10 @@ router.delete("/:notificationId", protectRoute, deleteNotification);
 // events course-approved/course-rejected/course-published.
 // Enrollment approval/rejection/re-request: enrollment, related enrollment ID,
 // events enrollment-approved/enrollment-rejected/enrollment-rerequested.
+// Admin review triggers: active admin recipients receive trainer_approval for
+// trainer-email-verified, course_update for course-submitted, and enrollment
+// for enrollment-requested/enrollment-rerequested. These events are
+// deduplicated by recipient/type/relatedId/event.
 // Certificate issuance: certificate, related certificate ID,
 // event certificate-issued.
 // Assessment publication: assessment, related assessment ID,
@@ -416,52 +593,164 @@ router.delete("/:notificationId", protectRoute, deleteNotification);
 
 TRAINEE API -----------------------------------------------------------------------
 
-// Profile image upload/remove. The upload accepts JPEG/PNG only, is limited to
-// 2 MB, requires the trainee's authenticated session and stores only a public
-// delivery URL in responses.
-router.post("/profile/image", protectRoute, authorizeRoles("trainee"), profileImageUploadLimiter, profileImageUpload.single("file"), uploadProfileImage);
+// All routes in this section require protectRoute and authorizeRoles("trainee").
+
+// PROFILE ------------------------------------------------------------------------
+// GET /api/trainee/profile
+// Response: { success, message, data: profile }. The profile contains phone,
+// bio, qualifications[], interests[], skills[], learningGoals[] and
+// workExperience. The populated data.userId contains fullName, email, role,
+// approvalStatus, accountStatus and profileImage.
+router.get("/profile", protectRoute, authorizeRoles("trainee"), getTraineeProfile);
+
+// PUT /api/trainee/profile
+// Optional body fields: phone (string, max 30), bio (string, max 500),
+// qualifications (array max 30; degree required and max 200, institution and
+// specialization max 200, passingYear 1900-2100), interests (array max 100;
+// each 1-100 characters), learningGoals (array max 100; each 1-500
+// characters), workExperience (number >= 0), and skills (array max 100).
+// Each skill requires name (2-80 characters), may include proficiency
+// beginner|intermediate|advanced|expert, and may include a valid active Skill
+// ObjectId in `skill` or a valid active Competency ObjectId in `competency`.
+// References are optional for custom name-only skills. `profileImage` is an
+// optional string up to 2048 characters; managed image operations should use
+// the image endpoints below.
+// Response: { success, message, data: updatedProfile }. Invalid fields return
+// 400; a missing trainee profile returns 404.
+router.put("/profile", protectRoute, authorizeRoles("trainee"), traineeProfileValidator, validate, updateTraineeProfile);
+
+// PROFILE IMAGE ------------------------------------------------------------------
+// POST /api/trainee/profile/image (multipart field: file)
+// JPEG and PNG only. Multer limits the upload to 2 MiB; content signatures and
+// MIME/extension consistency are checked before the controller. The
+// user-keyed profileImageUploadLimiter allows 20 uploads per 15-minute window.
+// Success: { success, message, data: { profileImage: publicDeliveryUrl } }.
+// Missing files return 400, invalid type/signature returns 400, oversized files
+// return 413, and storage/update failures return 500 or the Cloudinary error
+// status. Cloudinary public IDs are never returned.
+router.post("/profile/image", protectRoute, authorizeRoles("trainee"), profileImageUploadLimiter, profileImageUpload.single("file"), validateUploadedFile(imageMimeTypes, "PROFILE_IMAGE_MAX_FILE_SIZE_MB"), uploadProfileImage);
+
+// DELETE /api/trainee/profile/image
+// Clears the managed image and queues cleanup of its stored public ID.
+// Response: { success, message, data: { profileImage: "" } }.
 router.delete("/profile/image", protectRoute, authorizeRoles("trainee"), removeProfileImage);
 
+// COURSE DISCOVERY ---------------------------------------------------------------
+// GET /api/trainee/courses?search=<text>&level=<beginner|intermediate|advanced>&page=<positive integer>&limit=<1..100>
+// search is trimmed and limited to 200 characters. page defaults to 1 and
+// limit defaults to 10. Only status=published courses are returned; search
+// matches title or description, and level optionally filters the exact course
+// level. Search and level are combined. Response:
+// { success, message, totalCourses, page, limit, totalPages, data[] }.
+router.get("/courses", protectRoute, authorizeRoles("trainee"), publishedCourseListValidator, validate, getPublishedCourses);
 
-// Get all published courses
-router.get("/courses", protectRoute, authorizeRoles("trainee"), getPublishedCourses);
-// Get details of a single published course
-router.get("/courses/:courseId", protectRoute, authorizeRoles("trainee"), getPublishedCourseById);
+// GET /api/trainee/courses/:courseId
+// Returns only a published course. Response: { success, message, data: course }.
+// The course includes populated trainer display name and requirement title.
+// Invalid IDs return 400; an unpublished/missing course returns 404.
+router.get("/courses/:courseId", protectRoute, authorizeRoles("trainee"), mongoParam("courseId"), validate, getPublishedCourseById);
 
-// Request enrollment for a course by a trainee
+// ENROLLMENTS --------------------------------------------------------------------
+// POST /api/trainee/courses/:courseId/enroll
+// No request body. The course must be published. A second active/enrolled
+// request is rejected; rejected or cancelled records are resubmitted as
+// pending. Response: { success, message, data: enrollment }, with 201 for a
+// new request and 200 for a resubmission. Duplicate active requests return 409.
 router.post("/courses/:courseId/enroll", protectRoute, authorizeRoles("trainee"), requestEnrollmentValidator, validate, requestEnrollment);
-// Get all enrollments of the logged-in trainee
+
+// GET /api/trainee/my-enrollments
+// Returns every enrollment owned by the trainee, newest first:
+// { success, message, count, enrollments[] }. Populated courses contain title,
+// description, level, duration and status. Enrollment statuses are pending,
+// enrolled, completed, rejected and cancelled.
 router.get("/my-enrollments", protectRoute, authorizeRoles("trainee"), getMyEnrollments);
-// Cancel a pending enrollment owned by the logged-in trainee
-router.patch("/enrollments/:enrollmentId/cancel", protectRoute, authorizeRoles("trainee"), cancelEnrollment);
 
-// Get published modules of an enrolled course
-router.get("/courses/:courseId/modules", protectRoute, authorizeRoles("trainee"), getCourseModules);
-// Get published topics of a module
-router.get("/courses/:courseId/modules/:moduleId/topics", protectRoute, authorizeRoles("trainee"), getModuleTopics);
-// Get active learning resources of a topic
-router.get("/courses/:courseId/modules/:moduleId/topics/:topicId/resources", protectRoute, authorizeRoles("trainee"), getTopicResources);
+// PATCH /api/trainee/enrollments/:enrollmentId/cancel
+// No request body. Only a pending enrollment owned by the caller can be
+// cancelled; the transition is recorded in history. Response:
+// { success, message, data: enrollment }. Foreign/missing records return 404;
+// non-pending records return 400.
+router.patch("/enrollments/:enrollmentId/cancel", protectRoute, authorizeRoles("trainee"), mongoParam("enrollmentId"), validate, cancelEnrollment);
 
-// Get all assessments for a specific course for the logged-in trainee
-router.get("/courses/:courseId/assessments", protectRoute, authorizeRoles("trainee"), getCourseAssessments);
-// Start an assessment
-router.post("/assessments/:assessmentId/start", protectRoute, authorizeRoles("trainee"), startAssessment);
-// Submit an assessment attempt
-router.post("/assessment-attempts/:attemptId/submit", protectRoute, authorizeRoles("trainee"), submitAssessment);
-// Get one attempt result; only the owning trainee may access it. Correct
-// answers are hidden until the due date passes or maxAttempts is exhausted.
-router.get("/assessment-attempts/:attemptId", protectRoute, authorizeRoles("trainee"), getAssessmentAttemptResult);
-// Get my attempts for a specific assessment
-router.get("/assessments/:assessmentId/my-attempts", protectRoute, authorizeRoles("trainee"), getMyAssessmentAttempts);
+// LEARNING CONTENT ----------------------------------------------------------------
+// These routes require a published course and an enrollment with status
+// enrolled or completed. Course/module/topic relations are checked. Modules
+// and topics must be published; resources must be active.
+// GET /api/trainee/courses/:courseId/modules
+// Response: { success, message, count, course: { id, title }, modules[] }.
+router.get("/courses/:courseId/modules", protectRoute, authorizeRoles("trainee"), mongoParam("courseId"), validate, getCourseModules);
 
-// Get progress of all enrolled courses
+// GET /api/trainee/courses/:courseId/modules/:moduleId/topics
+// Response: { success, message, count, module: { id, title }, topics[] }.
+router.get("/courses/:courseId/modules/:moduleId/topics", protectRoute, authorizeRoles("trainee"), mongoParam("courseId"), mongoParam("moduleId"), validate, getModuleTopics);
+
+// GET /api/trainee/courses/:courseId/modules/:moduleId/topics/:topicId/resources
+// Response: { success, message, count, topic: { id, title }, resources[] }.
+router.get("/courses/:courseId/modules/:moduleId/topics/:topicId/resources", protectRoute, authorizeRoles("trainee"), mongoParam("courseId"), mongoParam("moduleId"), mongoParam("topicId"), validate, getTopicResources);
+
+// ASSESSMENTS --------------------------------------------------------------------
+// GET /api/trainee/courses/:courseId/assessments
+// Requires an enrolled/completed trainee. Returns only published assessments
+// for the course whose module is null or published. Correct answers are
+// removed from questions. Response: { success, message, data: assessments[] }.
+router.get("/courses/:courseId/assessments", protectRoute, authorizeRoles("trainee"), mongoParam("courseId"), validate, getCourseAssessments);
+
+// POST /api/trainee/assessments/:assessmentId/start
+// No request body. The assessment and course must be published, the caller
+// enrolled/completed, and any module must be published and belong to the
+// course. Due dates and maxAttempts are enforced; an existing in-progress
+// attempt is resumed. Response: { success, message, attempt }.
+router.post("/assessments/:assessmentId/start", protectRoute, authorizeRoles("trainee"), mongoParam("assessmentId"), validate, startAssessment);
+
+// POST /api/trainee/assessment-attempts/:attemptId/submit
+// Body: { answers: [{ questionIndex: integer, selectedOption: integer }] }.
+// The array is required; indexes/options must exist and question indexes may
+// not repeat. The owning trainee, in-progress state, due date and duration are
+// enforced. Response: { success, message, result: { attemptId, score,
+// totalMarks, passingMarks, isPassed, status, submittedAt } }.
+router.post("/assessment-attempts/:attemptId/submit", protectRoute, authorizeRoles("trainee"), submitAssessmentValidator, validate, submitAssessment);
+
+// GET /api/trainee/assessment-attempts/:attemptId
+// Only the trainee who owns the attempt can read it. Response:
+// { success, message, data: { attempt, assessment, correctAnswersRevealed } }.
+// Correct-answer fields are removed from assessment.questions until the due
+// date has passed or all allowed attempts have been used.
+router.get("/assessment-attempts/:attemptId", protectRoute, authorizeRoles("trainee"), mongoParam("attemptId"), validate, getAssessmentAttemptResult);
+
+// GET /api/trainee/assessments/:assessmentId/my-attempts
+// Requires a valid published assessment, published course, enrolled/completed
+// enrollment, and a published module when module-scoped. Attempts are filtered
+// by the authenticated trainee. Response:
+// { success, message, assessment: { _id, title, totalMarks, passingMarks,
+// duration }, count, attempts[] }.
+router.get("/assessments/:assessmentId/my-attempts", protectRoute, authorizeRoles("trainee"), mongoParam("assessmentId"), validate, getMyAssessmentAttempts);
+
+// PROGRESS AND DASHBOARD ---------------------------------------------------------
+// GET /api/trainee/my-course-progress
+// Response: { success, message, count, data[] }, where each item contains a
+// populated course, completionPercentage, lastAccessedAt, completedAt and
+// enrollmentStatus for an enrolled/completed course.
 router.get("/my-course-progress", protectRoute, authorizeRoles("trainee"), getMyAllCourseProgress);
-// Get progress of a specific course
-router.get("/courses/:courseId/progress", protectRoute, authorizeRoles("trainee"), getCourseProgress);
-// Mark a topic as completed
-router.patch("/topics/:topicId/complete", protectRoute, authorizeRoles("trainee"), markTopicCompleted);
 
-// Get dashboard summary for the logged-in trainee
+// GET /api/trainee/courses/:courseId/progress
+// Requires an enrolled/completed trainee. Counts currently published
+// modules/topics and returns { success, message, data: { course, totalModules,
+// totalTopics, completedTopics, pendingTopics, completionPercentage,
+// lastAccessedAt, assessmentResults[] } }.
+router.get("/courses/:courseId/progress", protectRoute, authorizeRoles("trainee"), mongoParam("courseId"), validate, getCourseProgress);
+
+// PATCH /api/trainee/topics/:topicId/complete
+// The topic and module must be published, and the caller must be enrolled or
+// completed in the module's course. Completion uses $addToSet, so repeating
+// the request is idempotent. Response: { success, message, data: { topicId,
+// courseId, completedTopics, lastAccessedAt, isComplete } }.
+router.patch("/topics/:topicId/complete", protectRoute, authorizeRoles("trainee"), mongoParam("topicId"), validate, markTopicCompleted);
+
+// GET /api/trainee/dashboard
+// Response: { success, message, data: { totalCourses, completedCourses,
+// coursesInProgress, averageProgress, recentAssessments[], recentCourses[] } }.
+// Counts include enrolled and completed courses. Completion requires all
+// currently published topics and every required published assessment to pass.
 router.get("/dashboard", protectRoute, authorizeRoles("trainee"), getTraineeDashboard);
 
 TRAINER API -----------------------------------------------------------------------

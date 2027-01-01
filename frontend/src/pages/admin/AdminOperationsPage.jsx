@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   createAchievement,
   createAnnouncement,
@@ -23,21 +23,28 @@ import { emptyAchievementForm, useAdminWorkspaceState } from '../../components/l
 const titleFor = (operation) => ({
   reports: 'Reports and analytics',
   announcements: 'Announcements',
-  cleanup: 'Credential cleanup',
+  cleanup: 'File cleanup',
   achievements: 'Achievements',
 }[operation] || 'Operations')
 
 const emptyAnnouncementForm = () => ({ title: '', message: '', targetAudience: 'all', expiresAt: '' })
+const emptyAnnouncementFilters = () => ({ status: '', targetAudience: '', search: '' })
+const emptyAchievementFilters = () => ({ status: '', search: '' })
+const optionalParams = (filters) => Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, value || undefined]))
 const AdminOperationsPage = ({ operation }) => {
   const [state, setState] = useState({ loading: true, error: '', data: null, operation: null })
+  const requestSequence = useRef(0)
   const [action, setAction] = useState({ id: '', error: '' })
   const [page, setPage] = useState(1)
   const [reportType, setReportType] = useState('courses')
   const [reportFilters, setReportFilters] = useState({ startDate: '', endDate: '', status: '', trainee: '' })
   const [appliedReportFilters, setAppliedReportFilters] = useState({ startDate: '', endDate: '', status: '', trainee: '' })
+  const [cleanupStatus, setCleanupStatus] = useState('')
   const [trainees, setTrainees] = useState([])
   const [announcementForm, setAnnouncementForm] = useState(emptyAnnouncementForm)
   const [editingAnnouncement, setEditingAnnouncement] = useState('')
+  const [announcementFilters, setAnnouncementFilters] = useState(emptyAnnouncementFilters)
+  const [achievementFilters, setAchievementFilters] = useState(emptyAchievementFilters)
   const {
     achievementForm,
     setAchievementForm,
@@ -47,6 +54,7 @@ const AdminOperationsPage = ({ operation }) => {
   const [achievementSavePending, setAchievementSavePending] = useState(false)
 
   const load = useCallback(async () => {
+    const requestId = ++requestSequence.current
     setState((current) => current.operation === operation
       ? { ...current, loading: true, error: '' }
       : { loading: true, error: '', data: null, operation: null })
@@ -64,39 +72,50 @@ const AdminOperationsPage = ({ operation }) => {
           limit: 20,
           startDate: appliedReportFilters.startDate || undefined,
           endDate: appliedReportFilters.endDate || undefined,
-          status: appliedReportFilters.status || undefined,
-          trainee: appliedReportFilters.trainee || undefined,
+        }
+
+        if (reportType !== 'performance') {
+          params.status = appliedReportFilters.status || undefined
         }
 
         response = reportType === 'performance'
           ? await getTraineePerformance(appliedReportFilters.trainee, params)
           : await getAdminReport(reportType, params)
       } else if (operation === 'announcements') {
-        response = await getAdminAnnouncements({ page, limit: 20 })
+        response = await getAdminAnnouncements({ page, limit: 20, ...optionalParams(announcementFilters) })
       } else if (operation === 'cleanup') {
-        response = await getCleanupTasks({ page, limit: 20 })
+        response = await getCleanupTasks({ page, limit: 20, status: cleanupStatus || undefined })
       } else if (operation === 'achievements') {
-        response = await getAdminAchievements({ page, limit: 20 })
+        response = await getAdminAchievements({ page, limit: 20, ...optionalParams(achievementFilters) })
       }
 
-      setState({ loading: false, error: '', data: response?.data, operation })
+      if (requestId === requestSequence.current) {
+        setState({ loading: false, error: '', data: response?.data, operation })
+      }
     } catch (error) {
-      setState((current) => ({
-        ...current,
-        loading: false,
-        error: getApiErrorMessage(error),
-        data: current.operation === operation ? current.data : null,
-      }))
+      if (requestId === requestSequence.current) {
+        setState((current) => ({
+          ...current,
+          loading: false,
+          error: getApiErrorMessage(error),
+          data: current.operation === operation ? current.data : null,
+        }))
+      }
     }
-  }, [appliedReportFilters, operation, page, reportType])
+  }, [achievementFilters, announcementFilters, appliedReportFilters, cleanupStatus, operation, page, reportType])
 
   useEffect(() => {
     load()
   }, [load])
 
+  useEffect(() => () => {
+    requestSequence.current += 1
+  }, [])
+
   useEffect(() => {
     setPage(1)
     setEditingAnnouncement('')
+    if (operation !== 'cleanup') setCleanupStatus('')
   }, [operation, reportType])
 
   useEffect(() => {
@@ -132,12 +151,18 @@ const AdminOperationsPage = ({ operation }) => {
     }
   }
 
-  const payloadDate = (value) => value ? new Date(value).toISOString() : undefined
   const hasCurrentData = state.operation === operation && state.data !== null
   const data = hasCurrentData ? (state.data?.data || state.data || {}) : {}
 
   const saveAnnouncement = async () => {
-    const payload = { ...announcementForm, expiresAt: payloadDate(announcementForm.expiresAt) }
+    const payload = { ...announcementForm }
+    if (announcementForm.expiresAt) {
+      payload.expiresAt = new Date(announcementForm.expiresAt).toISOString()
+    } else if (editingAnnouncement) {
+      payload.expiresAt = null
+    } else {
+      delete payload.expiresAt
+    }
     if (editingAnnouncement) await updateAnnouncement(editingAnnouncement, payload)
     else await createAnnouncement(payload)
     setAnnouncementForm(emptyAnnouncementForm())
@@ -191,6 +216,19 @@ const AdminOperationsPage = ({ operation }) => {
     setPage(1)
   }
 
+  const applyOperationFilters = (key, nextFilters) => {
+    const setter = key === 'announcements' ? setAnnouncementFilters : setAchievementFilters
+    setter((current) => {
+      if (JSON.stringify(current) === JSON.stringify(nextFilters)) return current
+      return nextFilters
+    })
+    setPage(1)
+  }
+
+  const resetOperationFilters = (key) => {
+    applyOperationFilters(key, key === 'announcements' ? emptyAnnouncementFilters() : emptyAchievementFilters())
+  }
+
   const resetReportDates = () => {
     const nextFilters = { ...reportFilters, startDate: '', endDate: '' }
     setReportFilters(nextFilters)
@@ -198,12 +236,13 @@ const AdminOperationsPage = ({ operation }) => {
   }
 
   const isReportsOperation = operation === 'reports'
+  const operationData = operation === 'cleanup' ? (hasCurrentData ? state.data : {}) : data
 
   return (
     <AdminPageShell
       key={operation}
       title={titleFor(operation)}
-      description="Operational tools and analytics."
+      description={operation === 'cleanup' ? 'Old uploaded files waiting to be deleted from storage.' : 'Operational tools and analytics.'}
         loading={isReportsOperation ? false : !hasCurrentData && !state.error}
         error={isReportsOperation || hasCurrentData ? '' : state.error}
       onRetry={load}
@@ -244,11 +283,28 @@ const AdminOperationsPage = ({ operation }) => {
             loading={state.loading}
             error={state.error}
             onRetry={load}
+            filters={announcementFilters}
+            onApplyFilters={(nextFilters) => applyOperationFilters('announcements', nextFilters)}
+            onResetFilters={() => resetOperationFilters('announcements')}
           />
         ) : null}
 
         {operation === 'cleanup' ? (
-          <Cleanup data={data} onRetry={(id) => runAction(id, () => retryCleanupTask(id))} loading={state.loading} error={state.error} onReload={load} />
+          <Cleanup
+            data={operationData}
+            status={cleanupStatus}
+            onStatusChange={(value) => {
+              setCleanupStatus(value)
+              setPage(1)
+            }}
+            page={page}
+            onPageChange={setPage}
+            onRetry={(id) => runAction(id, () => retryCleanupTask(id))}
+            actionId={action.id}
+            loading={state.loading}
+            error={state.error}
+            onReload={load}
+          />
         ) : null}
 
         {operation === 'achievements' ? (
@@ -266,6 +322,9 @@ const AdminOperationsPage = ({ operation }) => {
             actionId={action.id}
             saving={achievementSavePending}
             onRemoveImage={removeAchievementImageFromForm}
+            filters={achievementFilters}
+            onApplyFilters={(nextFilters) => applyOperationFilters('achievements', nextFilters)}
+            onResetFilters={() => resetOperationFilters('achievements')}
           />
         ) : null}
       </div>

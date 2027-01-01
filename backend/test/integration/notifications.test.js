@@ -8,6 +8,7 @@ const Notification = require("../../src/models/notification.model.js");
 const {
     notify,
     notifyBestEffort,
+    notifyAdmins,
 } = require("../../src/services/notification.service.js");
 const { deleteNotification } = require("../../src/controllers/notification.controller.js");
 const { updateTrainerApproval } = require("../../src/controllers/admin.controller.js");
@@ -96,6 +97,7 @@ test("notification deduplication is scoped to the event and null related IDs nor
         relatedId,
         event: "course-approved",
     });
+
     await notify([active._id], {
         title: "Approved again",
         message: "Approved again",
@@ -103,6 +105,7 @@ test("notification deduplication is scoped to the event and null related IDs nor
         relatedId,
         event: "course-approved",
     });
+
     await notify([active._id], {
         title: "Rejected",
         message: "Rejected",
@@ -110,6 +113,7 @@ test("notification deduplication is scoped to the event and null related IDs nor
         relatedId,
         event: "course-rejected",
     });
+
     await notify([active._id], {
         title: "Null event",
         message: "Null event",
@@ -148,7 +152,66 @@ test("notification deduplication is scoped to the event and null related IDs nor
     assert.equal(await Notification.countDocuments({ recipient: active._id }), 3);
 });
 
-test("repeated trainer approval status does not create duplicate notifications", async () => {
+test("reassignment event timestamps allow the same trainer to be notified after a later reassignment", async () => {
+    const active = await createUser("trainer");
+    const relatedId = new mongoose.Types.ObjectId();
+    const firstEvent = "trainer-reassigned:2026-12-31T12:00:00.000Z";
+    const laterEvent = "trainer-reassigned:2026-12-31T13:00:00.000Z";
+
+    await notify([active._id], {
+        title: "Trainer reassigned",
+        message: "First assignment",
+        type: "course_assignment",
+        relatedId,
+        event: firstEvent,
+    });
+    await notify([active._id], {
+        title: "Trainer reassigned duplicate",
+        message: "Duplicate assignment",
+        type: "course_assignment",
+        relatedId,
+        event: firstEvent,
+    });
+    await notify([active._id], {
+        title: "Trainer reassigned later",
+        message: "Later assignment",
+        type: "course_assignment",
+        relatedId,
+        event: laterEvent,
+    });
+
+    assert.equal(await Notification.countDocuments({ recipient: active._id }), 2);
+    assert.equal(await Notification.countDocuments({ recipient: active._id, event: firstEvent }), 1);
+    assert.equal(await Notification.countDocuments({ recipient: active._id, event: laterEvent }), 1);
+});
+
+test("notifyAdmins deduplicates active admins and excludes suspended admins", async () => {
+    const activeAdmin = await createUser("admin");
+    const suspendedAdmin = await createUser("admin", "suspended");
+    const relatedId = new mongoose.Types.ObjectId();
+
+    await Promise.all([
+        notifyAdmins({
+            title: "New request",
+            message: "A request needs review.",
+            type: "general",
+            relatedId,
+            event: "admin-review-request",
+        }),
+        notifyAdmins({
+            title: "New request duplicate",
+            message: "Duplicate.",
+            type: "general",
+            relatedId,
+            event: "admin-review-request",
+        }),
+    ]);
+
+    assert.equal(await Notification.countDocuments({ recipient: activeAdmin._id }), 1);
+    assert.equal(await Notification.countDocuments({ recipient: suspendedAdmin._id }), 0);
+});
+
+test("trainer approval atomically transitions pending and rejects stale decisions", async () => {
     const trainer = await createUser("trainer");
     const first = response();
     await updateTrainerApproval({
@@ -158,15 +221,36 @@ test("repeated trainer approval status does not create duplicate notifications",
     const second = response();
     await updateTrainerApproval({
         params: { trainerId: trainer._id.toString() },
-        body: { approvalStatus: "approved" },
+        body: { approvalStatus: "rejected", rejectionReason: "Stale rejection" },
     }, second);
 
     assert.equal(first.statusCode, 200);
-    assert.equal(second.statusCode, 200);
+    assert.equal(first.body.trainer.approvalStatus, "approved");
+    assert.equal(second.statusCode, 409);
+    const storedTrainer = await User.findById(trainer._id).lean();
+    assert.equal(storedTrainer.approvalStatus, "approved");
+    assert.equal(storedTrainer.rejectionReason, "");
     assert.equal(await Notification.countDocuments({
         recipient: trainer._id,
         type: "trainer_approval",
     }), 1);
+});
+
+test("trainer rejection persists its status and reason", async () => {
+    const trainer = await createUser("trainer");
+    const result = response();
+
+    await updateTrainerApproval({
+        params: { trainerId: trainer._id.toString() },
+        body: { approvalStatus: "rejected", rejectionReason: "Incomplete application" },
+    }, result);
+
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.body.trainer.approvalStatus, "rejected");
+    assert.equal(result.body.trainer.rejectionReason, "Incomplete application");
+    const storedTrainer = await User.findById(trainer._id).lean();
+    assert.equal(storedTrainer.approvalStatus, "rejected");
+    assert.equal(storedTrainer.rejectionReason, "Incomplete application");
 });
 
 test("notification deletion is restricted to the notification owner", async () => {

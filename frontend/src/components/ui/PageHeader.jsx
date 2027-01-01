@@ -1,8 +1,10 @@
 import Breadcrumbs from './Breadcrumbs.jsx'
 
 const PageHeader = ({ eyebrow, title, description, actions, breadcrumbs, titleId, className = '' }) => {
+  const headerClassName = className.split(/\s+/).filter((classToken) => classToken && classToken !== 'cc-page-reveal').join(' ')
+
   return (
-    <header className={`cc-page-header ${className}`.trim()}>
+    <header className={`cc-page-header ${headerClassName}`.trim()}>
       {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} /> : null}
       <div className="cc-page-header-row">
         <div>

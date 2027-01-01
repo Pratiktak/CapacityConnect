@@ -127,10 +127,25 @@ const protectRoute = async (req, res, next) => {
         next();
 
     } catch (error) {
-        console.log("Error in protectRoute middleware:", error.message);
-        return res.status(401).json({
+        const invalidToken = [
+            "JsonWebTokenError",
+            "TokenExpiredError",
+            "NotBeforeError",
+        ].includes(error?.name);
+        const invalidTokenUserId = error?.name === "CastError" &&
+            error?.path === "_id";
+
+        if (invalidToken || invalidTokenUserId) {
+            return res.status(401).json({
+                success: false,
+                message: "Unauthorized - Invalid or expired token",
+            });
+        }
+
+        console.error("Authentication database/server error:", error);
+        return res.status(503).json({
             success: false,
-            message: "Unauthorized - Invalid or expired token",
+            message: "Authentication service temporarily unavailable",
         });
     }
 };

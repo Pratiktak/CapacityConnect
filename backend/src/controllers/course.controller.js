@@ -6,6 +6,7 @@ const Enrollment = require("../models/enrollment.model.js");
 const Progress = require("../models/progress.model.js");
 const AssessmentAttempt = require("../models/assessmentAttempt.model.js");
 const Certificate = require("../models/certificate.model.js");
+const { notifyAdmins } = require("../services/notification.service.js");
 const CourseModule = require("../models/courseModule.model.js");
 const CourseTopic = require("../models/courseTopic.model.js");
 const Assessment = require("../models/assessment.model.js");
@@ -195,6 +196,14 @@ const submitCourse = async (req, res) => {
 
         await course.save();
 
+        await notifyAdmins({
+            title: "Course submitted for review",
+            message: `${course.title} was submitted by a trainer for admin approval.`,
+            type: "course_update",
+            relatedId: course._id,
+            event: "course-submitted",
+        });
+
         return res.status(200).json({
             success: true,
             message: "Course submitted successfully for admin approval",
@@ -217,6 +226,9 @@ const getPublishedCourses = async (req, res) => {
         const search = typeof req.query.search === "string"
             ? req.query.search.trim()
             : "";
+        const level = typeof req.query.level === "string"
+            ? req.query.level.trim()
+            : "";
         // Reuse the Express 5-safe pagination parser while preserving this
         // route's existing default limit of 10.
         const pagination = parsePagination({
@@ -238,6 +250,10 @@ const getPublishedCourses = async (req, res) => {
                 { title: searchRegex },
                 { description: searchRegex },
             ];
+        }
+
+        if (level) {
+            filter.level = level;
         }
 
         const [courses, totalCourses] = await Promise.all([

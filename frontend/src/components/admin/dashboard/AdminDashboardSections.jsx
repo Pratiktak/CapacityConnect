@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BookOpen, ChevronRight, CircleCheck, ClipboardCheck, UserCheck, Users } from 'lucide-react'
+import { ArrowRight, BookOpen, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, UserCheck, Users } from 'lucide-react'
 import Badge from '../../ui/Badge.jsx'
 import Button from '../../ui/Button.jsx'
 import Card from '../../ui/Card.jsx'
@@ -14,13 +14,25 @@ const nameOf = (value) => value?.fullName || value?.name || '—'
 const matchTrainerId = (row) => idOf(row.trainer || row.user || row.trainerId || row)
 const toneFor = (value) => ({
   active: 'success', approved: 'success', published: 'success', completed: 'success', issued: 'success', verified: 'success',
+  draft: 'muted', open: 'info', assigned: 'success', closed: 'muted',
   pending: 'warning', submitted: 'warning', enrolled: 'info', rejected: 'danger', suspended: 'danger', unverified: 'warning',
   archived: 'muted', revoked: 'danger',
 }[String(value).toLowerCase()] || 'default')
 const formatDate = (value) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value)) : '—'
 const formatAdminCount = (value) => Number(value ?? 0).toLocaleString()
+const statusLabel = (value) => ({
+  matched: 'Calculated',
+  shortlisted: 'Shortlisted',
+  selected: 'Assigned',
+  rejected: 'Rejected',
+}[String(value || '').toLowerCase()] || String(value || 'null').replace(/[-_]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()))
 
-const Status = ({ value, emptyLabel = '—' }) => <Badge tone={toneFor(value)}>{value || emptyLabel}</Badge>
+const Status = ({ value, emptyLabel = '—' }) => {
+  const isOpened = String(value).toLowerCase() === 'open'
+  return <span className={isOpened ? 'cc-admin-requirement-status-open' : undefined}>
+    <Badge tone={toneFor(value)}>{isOpened ? 'Opened' : value || emptyLabel}</Badge>
+  </span>
+}
 
 const detailText = (value) => value === null || value === undefined || value === '' ? 'null' : value
 const detailNumber = (value) => value === null || value === undefined || value === '' ? 0 : value
@@ -35,20 +47,76 @@ const DetailRow = ({ label, children, className = '' }) => (
   </div>
 )
 
-export const RequirementForm = ({ form, setForm, onSubmit, disabled }) => (
-  <Card className="cc-page-reveal">
+const proficiencyOptions = [
+  { value: 'beginner', label: 'Beginner' },
+  { value: 'intermediate', label: 'Intermediate' },
+  { value: 'advanced', label: 'Advanced' },
+  { value: 'expert', label: 'Expert' },
+]
+
+const RequirementSelect = ({ label, value, onChange, options, id }) => <label className="cc-auth-field" htmlFor={id}>
+  <span className="cc-type-body-sm cc-auth-label">{label}</span>
+  <span className="cc-admin-select-wrap"><select id={id} className="cc-text-input cc-auth-input cc-admin-select" value={value} onChange={onChange}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><ChevronDown className="cc-admin-select-icon" size={16} strokeWidth={1.8} aria-hidden="true" /></span>
+</label>
+
+const RequirementEntryActions = ({ onRemove, disabled, label }) => (
+  <Button variant="utility" onClick={onRemove} disabled={disabled}>{label}</Button>
+)
+
+export const RequirementForm = ({ form, setForm, onSubmit, disabled, masterOptions = [], masterDataError = '', masterDataLoading = false }) => {
+  const updateSkill = (index, changes) => setForm({ ...form, skills: form.skills.map((skill, skillIndex) => skillIndex === index ? { ...skill, ...changes } : skill) })
+  const updateNamedEntry = (key, index, changes) => setForm({ ...form, [key]: form[key].map((entry, entryIndex) => entryIndex === index ? { ...entry, ...changes } : entry) })
+  const addSkill = () => { if (form.skills.length < 30) setForm({ ...form, skills: [...form.skills, { name: '', minimumProficiency: 'intermediate', isMandatory: false, skill: '', competency: '' }] }) }
+  const addNamedEntry = (key) => { if (form[key].length < 20) setForm({ ...form, [key]: [...form[key], { name: '', isMandatory: false }] }) }
+  const removeEntry = (key, index) => setForm({ ...form, [key]: form[key].filter((_, entryIndex) => entryIndex !== index) })
+  const selectMasterOption = (index, value) => {
+    const option = masterOptions.find((item) => item.value === value)
+    updateSkill(index, option ? { name: option.name, skill: option.skill || '', competency: option.competency || '' } : { skill: '', competency: '' })
+  }
+  const updateExperience = (key, mandatoryKey, value) => setForm({ ...form, [key]: value, [mandatoryKey]: Number(value) > 0 ? form[mandatoryKey] : false })
+
+  return <Card className="cc-page-reveal cc-admin-requirement-form-card">
     <h2 className="cc-type-heading-3">Create training requirement</h2>
     <div className="cc-admin-form-grid">
       <label className="cc-auth-field"><span className="cc-type-body-sm cc-auth-label">Title</span><input className="cc-text-input cc-auth-input" minLength="3" maxLength="150" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
       <label className="cc-auth-field"><span className="cc-type-body-sm cc-auth-label">Department</span><input className="cc-text-input cc-auth-input" maxLength="100" value={form.department} onChange={(event) => setForm({ ...form, department: event.target.value })} /></label>
       <label className="cc-auth-field cc-admin-form-wide"><span className="cc-type-body-sm cc-auth-label">Description</span><textarea className="cc-text-input cc-profile-textarea" maxLength="2000" rows="4" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-      <label className="cc-auth-field"><span className="cc-type-body-sm cc-auth-label">Required skill</span><input className="cc-text-input cc-auth-input" minLength="2" maxLength="80" value={form.skillName} onChange={(event) => setForm({ ...form, skillName: event.target.value })} /></label>
-      <label className="cc-auth-field"><span className="cc-type-body-sm cc-auth-label">Minimum proficiency</span><select className="cc-text-input cc-auth-input" value={form.minimumProficiency} onChange={(event) => setForm({ ...form, minimumProficiency: event.target.value })}><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option><option value="expert">Expert</option></select></label>
-      <label className="cc-admin-checkbox"><input type="checkbox" checked={form.isMandatory} onChange={(event) => setForm({ ...form, isMandatory: event.target.checked })} /><span>Mandatory skill</span></label>
     </div>
-    <Button disabled={disabled || form.title.trim().length < 3 || !form.description.trim() || form.skillName.trim().length < 2} onClick={onSubmit}>{disabled ? 'Creating…' : 'Create requirement'}</Button>
+
+    <section className="cc-admin-requirement-form-section">
+      <div className="cc-admin-form-section-heading"><div><h3 className="cc-type-heading-3">Required skills</h3><p className="cc-type-caption">Add one or more skills. At least one skill is required.</p></div><Button variant="utility" onClick={addSkill} disabled={disabled || form.skills.length >= 30}>Add skill</Button></div>
+      <div className="cc-admin-repeatable-list">{form.skills.map((skill, index) => <div className="cc-admin-repeatable-entry" key={`skill-${index}`}>
+        <label className="cc-auth-field"><span className="cc-type-body-sm cc-auth-label">Skill name</span><input className="cc-text-input cc-auth-input" minLength="2" maxLength="80" value={skill.name} onChange={(event) => updateSkill(index, { name: event.target.value, skill: '', competency: '' })} /></label>
+        <div><RequirementSelect label="Master data option" id={`requirement-skill-master-${index}`} value={skill.skill ? `skill:${skill.skill}` : skill.competency ? `competency:${skill.competency}` : ''} onChange={(event) => selectMasterOption(index, event.target.value)} options={[{ value: '', label: 'Use name only' }, ...masterOptions]} />{index === 0 && masterDataLoading ? <span className="cc-type-caption">Loading active skills…</span> : null}{index === 0 && masterDataError ? <span className="cc-form-feedback-error" role="alert">{masterDataError}</span> : null}{index === 0 && !masterDataLoading && !masterDataError && !masterOptions.length ? <span className="cc-type-caption">No active skill records found. Use a custom name.</span> : null}</div>
+        <RequirementSelect label="Minimum proficiency" id={`requirement-skill-proficiency-${index}`} value={skill.minimumProficiency} onChange={(event) => updateSkill(index, { minimumProficiency: event.target.value })} options={proficiencyOptions} />
+        <label className="cc-admin-checkbox"><input type="checkbox" checked={skill.isMandatory} onChange={(event) => updateSkill(index, { isMandatory: event.target.checked })} /><span>Mandatory skill</span></label>
+        <RequirementEntryActions label="Remove" disabled={disabled || form.skills.length === 1} onRemove={() => removeEntry('skills', index)} />
+      </div>)}</div>
+    </section>
+
+    {['qualifications', 'certifications'].map((key) => { const label = key === 'qualifications' ? 'Qualifications' : 'Certifications'; return <section className="cc-admin-requirement-form-section" key={key}>
+      <div className="cc-admin-form-section-heading"><div><h3 className="cc-type-heading-3">{label}</h3><p className="cc-type-caption">Optional, up to 20 entries.</p></div><Button variant="utility" onClick={() => addNamedEntry(key)} disabled={disabled || form[key].length >= 20}>Add {key === 'qualifications' ? 'qualification' : 'certification'}</Button></div>
+      <div className="cc-admin-repeatable-list">{form[key].map((entry, index) => <div className="cc-admin-repeatable-entry cc-admin-repeatable-entry-simple" key={`${key}-${index}`}>
+        <label className="cc-auth-field"><span className="cc-type-body-sm cc-auth-label">{label.slice(0, -1)} name</span><input className="cc-text-input cc-auth-input" maxLength={key === 'qualifications' ? 100 : 150} value={entry.name} onChange={(event) => updateNamedEntry(key, index, { name: event.target.value })} /></label>
+        <label className="cc-admin-checkbox"><input type="checkbox" checked={entry.isMandatory} onChange={(event) => updateNamedEntry(key, index, { isMandatory: event.target.checked })} /><span>Mandatory</span></label>
+        <RequirementEntryActions label="Remove" disabled={disabled} onRemove={() => removeEntry(key, index)} />
+      </div>)}</div>
+    </section> })}
+
+    <section className="cc-admin-requirement-form-section">
+      <h3 className="cc-type-heading-3">Minimum requirements</h3>
+      <div className="cc-admin-form-grid">
+        <RequirementSelect label="Minimum competency" id="requirement-minimum-competency" value={form.minimumCompetencyLevel.level} onChange={(event) => setForm({ ...form, minimumCompetencyLevel: { ...form.minimumCompetencyLevel, level: event.target.value } })} options={proficiencyOptions} />
+        <label className="cc-admin-checkbox"><input type="checkbox" checked={form.minimumCompetencyLevel.isMandatory} onChange={(event) => setForm({ ...form, minimumCompetencyLevel: { ...form.minimumCompetencyLevel, isMandatory: event.target.checked } })} /><span>Mandatory competency</span></label>
+        <label className="cc-auth-field"><span className="cc-type-body-sm cc-auth-label">Minimum industry experience (years)</span><input className="cc-text-input cc-auth-input" type="number" min="0" max="50" step="1" value={form.minimumIndustryExperience} onChange={(event) => updateExperience('minimumIndustryExperience', 'minimumIndustryExperienceMandatory', event.target.value)} /></label>
+        <label className="cc-admin-checkbox"><input type="checkbox" checked={form.minimumIndustryExperienceMandatory} disabled={Number(form.minimumIndustryExperience) === 0} onChange={(event) => setForm({ ...form, minimumIndustryExperienceMandatory: event.target.checked })} /><span>Mandatory industry experience</span></label>
+        <label className="cc-auth-field"><span className="cc-type-body-sm cc-auth-label">Minimum teaching experience (years)</span><input className="cc-text-input cc-auth-input" type="number" min="0" max="50" step="1" value={form.minimumTeachingExperience} onChange={(event) => updateExperience('minimumTeachingExperience', 'minimumTeachingExperienceMandatory', event.target.value)} /></label>
+        <label className="cc-admin-checkbox"><input type="checkbox" checked={form.minimumTeachingExperienceMandatory} disabled={Number(form.minimumTeachingExperience) === 0} onChange={(event) => setForm({ ...form, minimumTeachingExperienceMandatory: event.target.checked })} /><span>Mandatory teaching experience</span></label>
+      </div>
+    </section>
+    <Button disabled={disabled} onClick={onSubmit}>{disabled ? 'Creating…' : 'Create requirement'}</Button>
   </Card>
-)
+}
 
 export const AdminRecent = ({ title, rows = [], columns }) => (
   <Card className="cc-page-reveal">
@@ -71,39 +139,64 @@ export const StatusBars = ({ title, entries }) => {
   </Card>
 }
 
-export const MatchPanel = ({ loading, error, data, canManage, canSelect, selectingId, onShortlist, onSelect, showActions = true, assignedTrainer }) => {
-  const rows = data?.trainers || data?.matches || data?.results || (Array.isArray(data) ? data : [])
-  const hasEligible = rows.some((row) => row.isEligible)
-  const assignedId = idOf(assignedTrainer)
-  const columns = [
-    { key: 'trainer', label: 'Trainer', render: (row) => row.fullName || nameOf(row.trainer || row.user || row) },
-    { key: 'email', label: 'Email', render: (row) => row.email || row.trainer?.email || row.user?.email || '—' },
-    { key: 'status', label: 'Status', render: (row) => assignedId && idOf(row.trainer || row.user || row.trainerId) === assignedId ? 'Assigned' : row.status || '—' },
-    { key: 'matchScore', label: 'Score', render: (row) => row.matchScore ?? row.totalScore ?? '—' },
-    { key: 'matchCategory', label: 'Category', render: (row) => row.matchCategory || row.category || '—' },
-  ]
-  if (showActions) columns.push({
-    key: 'actions',
-    label: 'Actions',
-    render: (row) => {
-      const trainerId = matchTrainerId(row)
-      if (!canManage) return '—'
-      if (!row.isEligible) return 'Not eligible'
-      if (row.status === 'shortlisted' && canSelect) return <Button variant="utility" disabled={Boolean(selectingId)} onClick={() => onSelect(trainerId)}>{selectingId ? 'Selecting…' : 'Select'}</Button>
-      if (row.status === 'matched') return <Button variant="utility" disabled={Boolean(selectingId)} onClick={() => onShortlist(trainerId)}>{selectingId ? 'Shortlisting…' : 'Shortlist'}</Button>
-      return '—'
-    },
-  })
-  return <Card className="cc-page-reveal"><h2 className="cc-type-heading-3">Trainer matches</h2>{loading ? <LoadingState label="Loading trainer matches…" /> : error ? <ErrorState message={error} /> : rows.length && hasEligible ? <Table className="cc-page-reveal cc-admin-match-table" rows={rows} columns={columns} /> : <EmptyState title={rows.length ? 'No eligible trainers found.' : 'No trainer matches found.'} />}</Card>
+const requirementValue = (value) => value === null || value === undefined || value === '' ? '—' : value
+const requirementLevel = (value) => {
+  const text = requirementValue(value)
+  return typeof text === 'string' ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : text
+}
+const failureText = (failure) => {
+  if (typeof failure === 'string') return failure
+  if (failure && typeof failure === 'object') return failure.message || failure.reason || failure.condition || JSON.stringify(failure)
+  return requirementValue(failure)
 }
 
-export const TrainerPanel = ({ loading, error, assignedTrainer, data, status }) => (
-  <Card className="cc-page-reveal">
-    <h2 className="cc-type-heading-3">Assigned trainer</h2>
-    {assignedTrainer ? <div className="cc-admin-trainer-summary"><strong>{nameOf(assignedTrainer)}</strong><span>{assignedTrainer.email || '—'}</span><Status value={status} /></div> : <p className="cc-type-body-md">No trainer recorded</p>}
-    <div className="cc-admin-match-history"><p className="cc-admin-history-title">Saved match history</p>{loading ? <div className="cc-admin-history-loader"><LoadingState label="Loading saved match history…" /></div> : error ? <ErrorState message={error} /> : <MatchPanel data={data} assignedTrainer={assignedTrainer} canManage={false} canSelect={false} showActions={false} />}</div>
-  </Card>
-)
+export const MatchPanel = ({ loading, error, data, canManage, canSelect, selectingId, onShortlist, onSelect, showActions = true, assignedTrainer, showHeading = true, hideActionColumn = false }) => {
+  const rows = data?.trainers || data?.matches || data?.results || data?.data || (Array.isArray(data) ? data : [])
+  const assignedId = idOf(assignedTrainer)
+  const scoreText = (row) => row.matchScore === null || row.matchScore === undefined || row.matchScore === '' ? '—' : `${Number(row.matchScore).toLocaleString(undefined, { maximumFractionDigits: 2 })}/100`
+  const columns = [
+    { key: 'trainer', label: 'Trainer', render: (row) => <div className="cc-admin-match-trainer"><strong>{requirementValue(row.fullName || nameOf(row.trainer || row.user || row))}</strong><span>{requirementValue(row.email || row.trainer?.email || row.user?.email)}</span></div> },
+    { key: 'score', label: 'Score', render: (row) => scoreText(row) },
+    { key: 'category', label: 'Category', render: (row) => requirementValue(row.category || row.matchCategory) },
+    { key: 'eligible', label: 'Eligible', render: (row) => row.isEligible ? 'Yes' : 'No' },
+    { key: 'status', label: 'Status', render: (row) => {
+      const rowTrainerId = idOf(row.trainer || row.user || row.trainerId)
+      const isAssigned = Boolean(assignedId && rowTrainerId === assignedId)
+      if (isAssigned) return 'Assigned'
+      if (row.status === 'selected') return 'Calculated'
+      return requirementValue(statusLabel(row.status))
+    } },
+    { key: 'action', label: 'Action', render: (row) => {
+      const trainerId = matchTrainerId(row)
+      const eligible = Boolean(row.isEligible)
+      const failedConditions = row.mandatoryFailures?.length ? row.mandatoryFailures : row.mandatoryConditions?.failed?.length ? row.mandatoryConditions.failed : []
+      const canShortlist = showActions && canManage && eligible && row.status === 'matched'
+      const canChoose = showActions && canSelect && eligible && row.status === 'shortlisted'
+      return <div className="cc-admin-match-action-cell">
+        {!eligible ? <div className="cc-admin-match-failures"><strong>Failed mandatory conditions</strong><ul>{(failedConditions.length ? failedConditions : ['Reason not recorded']).map((failure, failureIndex) => <li key={`${failureText(failure)}-${failureIndex}`}>{failureText(failure)}</li>)}</ul></div> : null}
+        {!showActions ? <span className="cc-type-body-sm">No action</span> : null}
+        {canShortlist ? <Button variant="utility" disabled={Boolean(selectingId)} onClick={() => onShortlist(trainerId)}>{selectingId ? 'Shortlisting…' : 'Shortlist'}</Button> : null}
+        {canChoose ? <Button variant="utility" disabled={Boolean(selectingId)} onClick={() => onSelect(trainerId)}>{selectingId ? 'Selecting…' : 'Select'}</Button> : null}
+        {showActions && eligible && !canShortlist && !canChoose ? <span className="cc-type-body-sm">{row.status === 'shortlisted' && !canSelect ? 'Open this requirement to select a trainer.' : 'No action'}</span> : null}
+        {showActions && !eligible ? <span className="cc-type-body-sm">Not eligible</span> : null}
+      </div>
+    } },
+  ].filter((column) => !hideActionColumn || column.key !== 'action')
+  return <div className="cc-admin-match-panel">
+    {showHeading ? <div className="cc-admin-match-heading"><h3 className="cc-type-heading-3">Trainer matches</h3></div> : null}
+    <p className="cc-admin-match-category-note">Categories: Strong Match 75–100, Partial Match 50–74.99, No Match 0–49.99.</p>
+    {loading ? <LoadingState label="Loading trainer matches…" /> : error ? <ErrorState message={error} /> : rows.length ? <Table className="cc-admin-match-table" columns={columns} rows={rows} getRowKey={(row, index) => matchTrainerId(row) || index} /> : <EmptyState title="No trainer matches found." />}
+  </div>
+}
+
+export const TrainerPanel = ({ assignedTrainer, status }) => <div className="cc-admin-trainer-panel">
+  <h3 className="cc-type-heading-3">Assigned trainer</h3>
+  <DetailRows>
+    <DetailRow label="Name">{requirementValue(assignedTrainer ? nameOf(assignedTrainer) : null)}</DetailRow>
+    <DetailRow label="Email">{requirementValue(assignedTrainer?.email)}</DetailRow>
+    <DetailRow label="Status"><Status value={status} emptyLabel="—" /></DetailRow>
+  </DetailRows>
+</div>
 
 const relationMatches = (value, id) => String(idOf(value) || '') === String(id || '')
 
@@ -114,17 +207,7 @@ const CourseDetailField = ({ label, children }) => (
   </div>
 )
 
-const CourseCurriculum = ({ modules = [], topics = [], resources = [] }) => {
-  const [expandedModules, setExpandedModules] = useState(new Set())
-  const [expandedTopics, setExpandedTopics] = useState(new Set())
-
-  useEffect(() => {
-    const firstModule = modules[0]
-    const firstModuleTopics = topics.filter((topic) => relationMatches(topic.module, firstModule?._id))
-    setExpandedModules(new Set(firstModule ? [idOf(firstModule)] : []))
-    setExpandedTopics(new Set(firstModuleTopics[0] ? [idOf(firstModuleTopics[0])] : []))
-  }, [modules, topics])
-
+const CourseCurriculum = ({ modules = [], topics = [], resources = [], assessments = [], expandedModules, setExpandedModules, expandedTopics, setExpandedTopics, setExpandedAssessments }) => {
   const setExpanded = (setter, id, expanded) => {
     setter((current) => {
       const next = new Set(current)
@@ -136,13 +219,16 @@ const CourseCurriculum = ({ modules = [], topics = [], resources = [] }) => {
 
   const allTopicIds = topics.map((topic) => idOf(topic))
   const allModuleIds = modules.map((module) => idOf(module))
+  const allAssessmentIds = assessments.map((assessment) => idOf(assessment))
   const expandAll = () => {
     setExpandedModules(new Set(allModuleIds))
     setExpandedTopics(new Set(allTopicIds))
+    setExpandedAssessments(new Set(allAssessmentIds))
   }
   const collapseAll = () => {
     setExpandedModules(new Set())
     setExpandedTopics(new Set())
+    setExpandedAssessments(new Set())
   }
 
   return <div className="cc-admin-course-curriculum"><div className="cc-admin-course-section-heading"><h3 className="cc-type-heading-3">Curriculum</h3><div className="cc-admin-course-curriculum-actions"><Button variant="utility" onClick={expandAll}>Expand all</Button><Button variant="utility" onClick={collapseAll}>Collapse all</Button></div></div>{modules.length ? modules.map((module) => {
@@ -151,17 +237,28 @@ const CourseCurriculum = ({ modules = [], topics = [], resources = [] }) => {
   }) : <EmptyState title="No curriculum modules found." />}</div>
 }
 
-const CourseAssessments = ({ assessments = [], modules = [], topics = [] }) => {
+const CourseAssessments = ({ assessments = [], modules = [], topics = [], expandedAssessments, setExpandedAssessments }) => {
   const moduleName = (assessment) => modules.find((module) => relationMatches(assessment.module, module._id))?.title
   const topicName = (assessment) => topics.find((topic) => relationMatches(assessment.topic, topic._id))?.title
-  return <section className="cc-admin-detail-section"><h3 className="cc-type-heading-3">Assessments</h3>{assessments.length ? <div className="cc-admin-course-assessment-list">{assessments.map((assessment) => <details className="cc-admin-course-assessment" key={idOf(assessment)}><summary><ChevronRight aria-hidden="true" /><strong>{detailText(assessment.title)}</strong><Status value={assessment.status} emptyLabel="null" /></summary><div className="cc-admin-course-assessment-body"><p className="cc-admin-course-content-description">{detailText(assessment.description)}</p><div className="cc-admin-course-assessment-detail-list"><CourseDetailField label="Module">{detailText(topicName(assessment) ? `${moduleName(assessment) || 'null'} · ${topicName(assessment)}` : moduleName(assessment))}</CourseDetailField><CourseDetailField label="Duration">{detailText(assessment.duration)} minutes</CourseDetailField><CourseDetailField label="Marks">Pass {detailText(assessment.passingMarks)} of {detailText(assessment.totalMarks)}</CourseDetailField><CourseDetailField label="Attempts allowed">{detailText(assessment.maxAttempts)}</CourseDetailField><CourseDetailField label="Required">{assessment.isRequired === null || assessment.isRequired === undefined ? 'null' : assessment.isRequired ? 'Yes' : 'No'}</CourseDetailField><CourseDetailField label="Due date">{assessment.dueDate ? formatDate(assessment.dueDate) : 'No due date'}</CourseDetailField></div></div></details>)}</div> : <p className="cc-admin-course-empty">No assessments yet.</p>}</section>
+  const setAssessmentExpanded = (assessmentId, open) => {
+    setExpandedAssessments((current) => {
+      const next = new Set(current)
+      if (open) next.add(assessmentId)
+      else next.delete(assessmentId)
+      return next
+    })
+  }
+  return <section className="cc-admin-detail-section"><h3 className="cc-type-heading-3">Assessments</h3>{assessments.length ? <div className="cc-admin-course-assessment-list">{assessments.map((assessment) => { const assessmentId = idOf(assessment); return <details className="cc-admin-course-assessment" key={assessmentId} open={expandedAssessments.has(assessmentId)} onToggle={(event) => setAssessmentExpanded(assessmentId, event.currentTarget.open)}><summary><ChevronRight aria-hidden="true" /><strong>{detailText(assessment.title)}</strong><Status value={assessment.status} emptyLabel="null" /></summary><div className="cc-admin-course-assessment-body"><p className="cc-admin-course-content-description">{detailText(assessment.description)}</p><div className="cc-admin-course-assessment-detail-list"><CourseDetailField label="Module">{detailText(topicName(assessment) ? `${moduleName(assessment) || 'null'} · ${topicName(assessment)}` : moduleName(assessment))}</CourseDetailField><CourseDetailField label="Duration">{detailText(assessment.duration)} minutes</CourseDetailField><CourseDetailField label="Marks">Pass {detailText(assessment.passingMarks)} of {detailText(assessment.totalMarks)}</CourseDetailField><CourseDetailField label="Attempts allowed">{detailText(assessment.maxAttempts)}</CourseDetailField><CourseDetailField label="Required">{assessment.isRequired === null || assessment.isRequired === undefined ? 'null' : assessment.isRequired ? 'Yes' : 'No'}</CourseDetailField><CourseDetailField label="Due date">{assessment.dueDate ? formatDate(assessment.dueDate) : 'No due date'}</CourseDetailField></div></div></details> })}</div> : <p className="cc-admin-course-empty">No assessments yet.</p>}</section>
 }
 
 export const DetailPanel = ({ detail, onClose, actions }) => {
   const course = detail?.course
   const enrollment = detail?.enrollment
   const progress = detail?.progress
-  if (course) return <Card className="cc-page-reveal cc-admin-course-detail"><div className="cc-admin-course-detail-header"><div><div className="cc-admin-course-title-row"><h2 className="cc-type-heading-3">{detailText(course.title)}</h2><Status value={course.status} emptyLabel="null" /></div><p className="cc-type-body-md">{detailText(course.description)}</p></div><div className="cc-admin-course-detail-actions">{actions}</div></div><div className="cc-admin-course-overview-grid"><Card className="cc-admin-course-info-card"><section className="cc-admin-detail-section cc-admin-detail-section-first"><h3 className="cc-type-heading-3">Course information</h3><div className="cc-admin-course-detail-list"><CourseDetailField label="Trainer">{course.trainer ? <><span>{detailText(nameOf(course.trainer))}</span><span className="cc-admin-course-subvalue">{detailText(course.trainer.email)}</span></> : detailText(null)}</CourseDetailField><CourseDetailField label="Requirement">{detailText(course.trainingRequirement?.title)}</CourseDetailField><CourseDetailField label="Level">{detailText(course.level)}</CourseDetailField><CourseDetailField label="Duration">{detailNumber(course.duration)} hours</CourseDetailField></div></section></Card><Card className="cc-admin-course-info-card"><section className="cc-admin-detail-section cc-admin-detail-section-first"><h3 className="cc-type-heading-3">Summary</h3><div className="cc-admin-course-detail-list">{[['Modules', detail.summary?.moduleCount], ['Topics', detail.summary?.topicCount], ['Resources', detail.summary?.resourceCount], ['Assessments', detail.summary?.assessmentCount], ['Enrollments', detail.summary?.enrollmentCount], ['Progress records', detail.summary?.progressRecordCount]].map(([label, value]) => <CourseDetailField label={label} key={label}>{formatAdminCount(value)}</CourseDetailField>)}</div></section></Card></div><section className="cc-admin-detail-section"><CourseCurriculum modules={detail.modules} topics={detail.topics} resources={detail.resources} /></section><CourseAssessments assessments={detail.assessments} modules={detail.modules} topics={detail.topics} /></Card>
+  const [expandedModules, setExpandedModules] = useState(new Set())
+  const [expandedTopics, setExpandedTopics] = useState(new Set())
+  const [expandedAssessments, setExpandedAssessments] = useState(new Set())
+  if (course) return <Card className="cc-page-reveal cc-admin-course-detail"><div className="cc-admin-course-detail-header"><div><div className="cc-admin-course-title-row"><h2 className="cc-type-heading-3">{detailText(course.title)}</h2><Status value={course.status} emptyLabel="null" /></div><p className="cc-type-body-md">{detailText(course.description)}</p></div><div className="cc-admin-course-detail-actions">{actions}</div></div><div className="cc-admin-course-overview-grid"><Card className="cc-admin-course-info-card"><section className="cc-admin-detail-section cc-admin-detail-section-first"><h3 className="cc-type-heading-3">Course information</h3><div className="cc-admin-course-detail-list"><CourseDetailField label="Trainer">{course.trainer ? <><span>{detailText(nameOf(course.trainer))}</span><span className="cc-admin-course-subvalue">{detailText(course.trainer.email)}</span></> : detailText(null)}</CourseDetailField><CourseDetailField label="Requirement">{detailText(course.trainingRequirement?.title)}</CourseDetailField><CourseDetailField label="Level">{detailText(course.level)}</CourseDetailField><CourseDetailField label="Duration">{detailNumber(course.duration)} hours</CourseDetailField></div></section></Card><Card className="cc-admin-course-info-card"><section className="cc-admin-detail-section cc-admin-detail-section-first"><h3 className="cc-type-heading-3">Summary</h3><div className="cc-admin-course-detail-list">{[['Modules', detail.summary?.moduleCount], ['Topics', detail.summary?.topicCount], ['Resources', detail.summary?.resourceCount], ['Assessments', detail.summary?.assessmentCount], ['Enrollments', detail.summary?.enrollmentCount], ['Progress records', detail.summary?.progressRecordCount]].map(([label, value]) => <CourseDetailField label={label} key={label}>{formatAdminCount(value)}</CourseDetailField>)}</div></section></Card></div><section className="cc-admin-detail-section"><CourseCurriculum modules={detail.modules} topics={detail.topics} resources={detail.resources} assessments={detail.assessments} expandedModules={expandedModules} setExpandedModules={setExpandedModules} expandedTopics={expandedTopics} setExpandedTopics={setExpandedTopics} setExpandedAssessments={setExpandedAssessments} /></section><CourseAssessments assessments={detail.assessments} modules={detail.modules} topics={detail.topics} expandedAssessments={expandedAssessments} setExpandedAssessments={setExpandedAssessments} /></Card>
   const completedModuleIds = Array.isArray(progress?.completedModules) ? progress.completedModules : []
   const completedTopicIds = Array.isArray(progress?.completedTopics) ? progress.completedTopics : []
   const courseModules = detail?.courseCatalog?.modules || []
@@ -188,7 +285,7 @@ export const UserDetailPanel = ({ detail, onClose }) => (
   </Card>
 )
 
-export const TrainerProfilePanel = ({ detail, onClose, onDocumentUrl, onVerify, onApprove, onReject }) => {
+export const TrainerProfilePanel = ({ detail, isApprovalBusy = false, onClose, onDocumentUrl, onVerify, onApprove, onReject }) => {
   const profile = detail?.profile
   const user = profile?.userId
   const collections = [
@@ -197,7 +294,7 @@ export const TrainerProfilePanel = ({ detail, onClose, onDocumentUrl, onVerify, 
     ['Certificates', profile?.certificates, (item) => [item.title, item.issuingOrganization].filter(Boolean).join(' · ')],
     ['Experience', profile?.experience, (item) => [item.title || item.role, item.organization].filter(Boolean).join(' · ')],
   ]
-  return <Card className="cc-page-reveal"><div className="cc-admin-detail-heading"><h3 className="cc-type-heading-3">Profile information</h3><span className="cc-admin-inline-actions">{user?.approvalStatus === 'pending' ? <><Button variant="utility" onClick={() => onApprove(detail.trainerId)}>Approve</Button><Button variant="secondary" onClick={() => onReject({ _id: detail.trainerId, rejectionReason: detail.rejectionReason })}>Reject</Button></> : null}<Button variant="utility" onClick={onClose}>Close</Button></span></div>{detail?.loading ? <LoadingState label="Loading trainer profile…" /> : detail?.error ? <ErrorState message={detail.error} /> : <><section className="cc-admin-detail-section cc-admin-detail-section-first"><DetailRows><DetailRow label="Name">{detailText(user?.fullName)}</DetailRow><DetailRow label="Email">{detailText(user?.email)}</DetailRow><DetailRow label="Approval status"><Status value={user?.approvalStatus} emptyLabel="null" /></DetailRow><DetailRow label="Account status"><Status value={user?.accountStatus} emptyLabel="null" /></DetailRow><DetailRow label="Rejection reason">{detailText(detail.rejectionReason)}</DetailRow><DetailRow label="Industry experience">{detailNumber(profile?.industryExperience)}</DetailRow><DetailRow label="Teaching experience">{detailNumber(profile?.teachingExperience)}</DetailRow></DetailRows></section>{collections.map(([title, items, getLabel]) => <DetailList title={title} items={items} getLabel={getLabel} key={title} />)}<section className="cc-admin-detail-section"><h3 className="cc-type-heading-3">Credential documents</h3>{detail.documents?.length ? <div className="cc-admin-document-list">{detail.documents.map((document) => <div className="cc-admin-document-row" key={document._id}><div><strong>{detailText(document.title || document.originalName)}</strong><span className="cc-type-caption">{detailText(document.documentType || document.mimeType)} · {detailText(document.verificationStatus)}</span>{document.verificationRemarks ? <span className="cc-type-caption">{document.verificationRemarks}</span> : null}</div><span className="cc-admin-inline-actions"><Button variant="utility" onClick={() => onDocumentUrl(document)}>Open</Button>{document.verificationStatus !== 'verified' ? <Button variant="utility" onClick={() => onVerify(document, 'verified')}>Verify</Button> : null}{document.verificationStatus !== 'rejected' ? <Button variant="secondary" onClick={() => onVerify(document, 'rejected')}>Reject</Button> : null}</span></div>)}</div> : <EmptyState title="No credential documents found." />}</section></>}</Card>
+  return <Card className="cc-page-reveal"><div className="cc-admin-detail-heading"><h3 className="cc-type-heading-3">Profile information</h3><span className="cc-admin-inline-actions">{user?.approvalStatus === 'pending' ? <><Button variant="utility" disabled={isApprovalBusy} onClick={() => onApprove(detail.trainerId)}>Approve</Button><Button variant="secondary" disabled={isApprovalBusy} onClick={() => onReject({ _id: detail.trainerId, rejectionReason: detail.rejectionReason })}>Reject</Button></> : null}<Button variant="utility" onClick={onClose}>Close</Button></span></div>{detail?.loading ? <LoadingState label="Loading trainer profile…" /> : detail?.error ? <ErrorState message={detail.error} /> : <><section className="cc-admin-detail-section cc-admin-detail-section-first"><DetailRows><DetailRow label="Name">{detailText(user?.fullName)}</DetailRow><DetailRow label="Email">{detailText(user?.email)}</DetailRow><DetailRow label="Approval status"><Status value={user?.approvalStatus} emptyLabel="null" /></DetailRow><DetailRow label="Account status"><Status value={user?.accountStatus} emptyLabel="null" /></DetailRow><DetailRow label="Rejection reason">{detailText(detail.rejectionReason)}</DetailRow><DetailRow label="Industry experience">{detailNumber(profile?.industryExperience)}</DetailRow><DetailRow label="Teaching experience">{detailNumber(profile?.teachingExperience)}</DetailRow></DetailRows></section>{collections.map(([title, items, getLabel]) => <DetailList title={title} items={items} getLabel={getLabel} key={title} />)}<section className="cc-admin-detail-section"><h3 className="cc-type-heading-3">Credential documents</h3>{detail.documents?.length ? <div className="cc-admin-document-list">{detail.documents.map((document) => <div className="cc-admin-document-row" key={document._id}><div><strong>{detailText(document.title || document.originalName)}</strong><span className="cc-type-caption">{detailText(document.documentType || document.mimeType)} · {detailText(document.verificationStatus)}</span>{document.verificationRemarks ? <span className="cc-type-caption">{document.verificationRemarks}</span> : null}</div><span className="cc-admin-inline-actions"><Button variant="utility" onClick={() => onDocumentUrl(document)}>Open</Button>{document.verificationStatus !== 'verified' ? <Button variant="utility" onClick={() => onVerify(document, 'verified')}>Verify</Button> : null}{document.verificationStatus !== 'rejected' ? <Button variant="secondary" onClick={() => onVerify(document, 'rejected')}>Reject</Button> : null}</span></div>)}</div> : <EmptyState title="No credential documents found." />}</section></>}</Card>
 }
 export const MasterItemDetailPanel = ({ kind, item, onClose }) => (
   <Card className="cc-page-reveal">
@@ -206,14 +303,29 @@ export const MasterItemDetailPanel = ({ kind, item, onClose }) => (
   </Card>
 )
 
-export const RequirementDetailPanel = ({ requirement, onClose }) => (
-  <Card className="cc-page-reveal">
-    <div className="cc-admin-detail-heading"><h2 className="cc-type-heading-3">Training requirement details</h2><Button variant="utility" onClick={onClose}>Close</Button></div>
-    <div className="cc-admin-detail-meta"><span>Title</span><span>{requirement?.title || '—'}</span><span>Department</span><span>{requirement?.department || '—'}</span><span>Status</span><Status value={requirement?.status} /></div>
-    <p className="cc-type-body-md">{requirement?.description || 'No description available.'}</p>
-    {requirement?.requiredSkills?.length ? <div className="cc-admin-detail-grid">{requirement.requiredSkills.map((skill) => <Fragment key={`${skill.name}-${skill.minimumProficiency}`}><span>{skill.name}</span><strong>{skill.minimumProficiency || '—'}{skill.isMandatory ? ' · Mandatory' : ''}</strong></Fragment>)}</div> : null}
-  </Card>
-)
+export const RequirementDetailPanel = ({ detail }) => {
+  const requirement = detail?.data
+  const listValue = (values) => Array.isArray(values) && values.length ? values.join(', ') : '—'
+  if (detail?.loading) return <LoadingState label="Loading requirement details…" />
+  if (detail?.error) return <ErrorState message={detail.error} />
+  return <div className="cc-admin-requirement-detail">
+    <div className="cc-admin-requirement-title-row"><h3 className="cc-type-heading-3">{requirementValue(requirement?.title)}</h3><Status value={requirement?.status} emptyLabel="—" /></div>
+    <DetailRows>
+      <DetailRow label="Description">{requirementValue(requirement?.description)}</DetailRow>
+      <DetailRow label="Department">{requirementValue(requirement?.department)}</DetailRow>
+      <DetailRow label="Created by">{requirementValue(requirement?.createdBy ? `${nameOf(requirement.createdBy)} · ${requirement.createdBy.email || '—'}` : null)}</DetailRow>
+      <DetailRow label="Assigned trainer">{requirementValue(requirement?.assignedTrainer ? `${nameOf(requirement.assignedTrainer)} · ${requirement.assignedTrainer.email || '—'}` : null)}</DetailRow>
+      <DetailRow label="Required skills">{requirement?.requiredSkills?.length ? <ul className="cc-admin-requirement-value-list">{requirement.requiredSkills.map((skill, index) => <li key={`${skill.name}-${index}`}>{requirementValue(skill.name)} · {requirementLevel(skill.minimumProficiency)}{skill.isMandatory ? ' · Mandatory' : ''}</li>)}</ul> : '—'}</DetailRow>
+      <DetailRow label="Qualifications">{listValue(requirement?.requiredQualifications)}</DetailRow>
+      <DetailRow label="Certifications">{listValue(requirement?.requiredCertifications)}</DetailRow>
+      <DetailRow label="Mandatory qualifications">{listValue(requirement?.mandatoryQualifications)}</DetailRow>
+      <DetailRow label="Mandatory certifications">{listValue(requirement?.mandatoryCertifications)}</DetailRow>
+      <DetailRow label="Minimum competency">{requirement?.minimumCompetencyLevel ? `${requirementLevel(requirement.minimumCompetencyLevel.level)}${requirement.minimumCompetencyLevel.isMandatory ? ' · Mandatory' : ''}` : '—'}</DetailRow>
+      <DetailRow label="Industry experience">{requirement?.minimumIndustryExperience === null || requirement?.minimumIndustryExperience === undefined || requirement?.minimumIndustryExperience === '' ? '—' : `${requirement.minimumIndustryExperience} years${requirement.minimumIndustryExperienceMandatory ? ' · Mandatory' : ''}`}</DetailRow>
+      <DetailRow label="Teaching experience">{requirement?.minimumTeachingExperience === null || requirement?.minimumTeachingExperience === undefined || requirement?.minimumTeachingExperience === '' ? '—' : `${requirement.minimumTeachingExperience} years${requirement.minimumTeachingExperienceMandatory ? ' · Mandatory' : ''}`}</DetailRow>
+    </DetailRows>
+  </div>
+}
 
 export const OverviewSections = ({ data }) => {
   const attention = [

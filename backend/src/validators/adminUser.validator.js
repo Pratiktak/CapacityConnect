@@ -77,9 +77,29 @@ const adminUserStatusValidator = [
         .withMessage("Account status must be active or suspended"),
 ];
 
+const trainerApprovalValidator = [
+    param("trainerId")
+        .isMongoId()
+        .withMessage("Invalid trainer ID"),
+    body("approvalStatus")
+        .isIn(["approved", "rejected"])
+        .withMessage("Invalid approval status"),
+    body("rejectionReason")
+        .if(body("approvalStatus").equals("rejected"))
+        .isString()
+        .withMessage("Rejection reason must be text")
+        .bail()
+        .trim()
+        .notEmpty()
+        .withMessage("Rejection reason is required")
+        .isLength({ max: 1000 })
+        .withMessage("Rejection reason cannot exceed 1000 characters"),
+];
+
 module.exports = {
     adminUserListValidator,
     adminTraineeListValidator,
     adminUserParamValidator,
     adminUserStatusValidator,
+    trainerApprovalValidator,
 };

@@ -5,6 +5,12 @@ const { registerValidator, loginValidator, resendVerificationValidator , forgotP
 const { protectRoute } = require("../middleware/auth.middleware.js");
 const validate = require("../middleware/validate.middleware.js");
 const { registerLimiter, resendVerificationLimiter, loginLimiter, forgotPasswordLimiter, resetPasswordLimiter, changePasswordLimiter } = require("../middleware/authRateLimit.middleware.js");
+const {
+    startGoogleOAuth,
+    googleOAuthCallback,
+    startGitHubOAuth,
+    githubOAuthCallback,
+} = require("../controllers/oauth.controller.js");
 
 const router = express.Router();
 
@@ -20,5 +26,9 @@ router.patch("/change-password", protectRoute, changePasswordLimiter, changePass
 router.post("/logout", logoutUser);
 router.post("/logout-all", protectRoute, logoutAllSessions);
 router.get("/me", protectRoute, getCurrentUser);
+router.get("/oauth/google/start", loginLimiter, startGoogleOAuth);
+router.get("/oauth/google/callback", googleOAuthCallback);
+router.get("/oauth/github/start", loginLimiter, startGitHubOAuth);
+router.get("/oauth/github/callback", githubOAuthCallback);
 
 module.exports = router;

@@ -3,7 +3,6 @@ import axios from 'axios'
 const localApiFallback = 'http://localhost:5000'
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() || localApiFallback
 let csrfToken = null
-let authSessionHandler = null
 
 const unsafeMethods = new Set(['post', 'put', 'patch', 'delete'])
 
@@ -20,6 +19,7 @@ export const getApiError = (error) => {
 
   return {
     status: response?.status ?? null,
+    code: error?.code ?? null,
     message: response?.data?.message || error?.message || 'Something went wrong.',
     data: response?.data ?? null,
   }
@@ -31,10 +31,6 @@ export const getApiErrorMessage = (error) => {
     .filter(Boolean)
 
   return validationMessages?.[0] || error?.message || 'Something went wrong.'
-}
-
-export const registerAuthSessionHandler = (handler) => {
-  authSessionHandler = handler
 }
 
 apiClient.interceptors.request.use((config) => {
@@ -55,14 +51,6 @@ apiClient.interceptors.response.use(
   (response) => captureCsrfToken(response),
   (error) => {
     captureCsrfToken(error?.response)
-    const config = error?.config || {}
-    if (
-      error?.response?.status === 401
-      && authSessionHandler?.getAuthStatus?.() === 'authenticated'
-      && !config.skipSessionExpiry
-    ) {
-      authSessionHandler.onSessionExpired?.()
-    }
     return Promise.reject(getApiError(error))
   },
 )

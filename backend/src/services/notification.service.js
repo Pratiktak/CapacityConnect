@@ -102,8 +102,22 @@ const notifyBestEffort = async (recipientIds, payload) => {
     }
 };
 
+const notifyAdmins = async (payload) => {
+    try {
+        const admins = await User.find({
+            role: "admin",
+            accountStatus: "active",
+        }).select("_id").lean();
+        return await notifyBestEffort(admins.map((admin) => admin._id), payload);
+    } catch (error) {
+        console.error("Admin notification delivery failed:", error);
+        return { createdCount: 0, skippedCount: 0 };
+    }
+};
+
 module.exports = {
     buildDedupeKey,
     notify,
     notifyBestEffort,
+    notifyAdmins,
 };
