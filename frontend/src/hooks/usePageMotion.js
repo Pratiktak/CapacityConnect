@@ -120,11 +120,13 @@ const usePageMotion = ({
       }
 
       // Prepare reveal elements before they enter the viewport
-      gsap.set(revealItems, {
-        opacity: 0,
-        y: 16,
-        filter: 'blur(8px)',
-      })
+      if (revealItems.length) {
+        gsap.set(revealItems, {
+          opacity: 0,
+          y: 16,
+          filter: 'blur(8px)',
+        })
+      }
 
       const observer = new IntersectionObserver(
         (entries) => {

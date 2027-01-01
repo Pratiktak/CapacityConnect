@@ -105,3 +105,30 @@ test("course and cleanup list routes honor Express 5 page/limit strings and reta
     assert.equal(defaultCleanup.body.count, 2);
     assert.equal(defaultCleanup.body.data.length, 2);
 });
+
+test("trainee course list combines search, level and pagination", async () => {
+    const trainer = await createUser("trainer");
+    const trainee = await createUser("trainee");
+    await Course.create([
+        { title: "JavaScript beginner one", description: "Course", level: "beginner", trainingRequirement: new mongoose.Types.ObjectId(), trainer: trainer._id, createdBy: trainer._id, status: "published" },
+        { title: "JavaScript beginner two", description: "Course", level: "beginner", trainingRequirement: new mongoose.Types.ObjectId(), trainer: trainer._id, createdBy: trainer._id, status: "published" },
+        { title: "JavaScript advanced", description: "Course", level: "advanced", trainingRequirement: new mongoose.Types.ObjectId(), trainer: trainer._id, createdBy: trainer._id, status: "published" },
+    ]);
+    const traineeToken = jwt.sign({ userId: trainee._id.toString(), tokenVersion: 0 }, process.env.JWT_SECRET);
+
+    const result = await responseFor("/api/trainee/courses?search=javascript&level=beginner&page=1&limit=1", traineeToken);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.totalCourses, 2);
+    assert.equal(result.body.data.length, 1);
+    assert.equal(result.body.data[0].level, "beginner");
+    assert.ok(result.body.data.every((course) => course.level === "beginner"));
+
+    const secondPage = await responseFor("/api/trainee/courses?search=javascript&level=beginner&page=2&limit=1", traineeToken);
+    assert.equal(secondPage.status, 200);
+    assert.equal(secondPage.body.totalCourses, 2);
+    assert.equal(secondPage.body.data.length, 1);
+    assert.equal(secondPage.body.data[0].level, "beginner");
+
+    const invalidLevel = await responseFor("/api/trainee/courses?level=expert", traineeToken);
+    assert.equal(invalidLevel.status, 400);
+});

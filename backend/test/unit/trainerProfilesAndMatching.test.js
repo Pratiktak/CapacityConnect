@@ -30,7 +30,13 @@ const {
 } = require("../../src/validators/masterData.validator.js");
 const {
     traineeProfileValidator,
+    qualificationValidator,
+    qualificationUpdateValidator,
     skillUpdateValidator,
+    certificateValidator,
+    certificateUpdateValidator,
+    experienceValidator,
+    experienceUpdateValidator,
 } = require("../../src/validators/profile.validator.js");
 const validate = require("../../src/middleware/validate.middleware.js");
 const {
@@ -38,6 +44,7 @@ const {
 } = require("../../src/services/trainerMatching.service.js");
 const {
     serializeTrainerDocument,
+    serializeTrainerProfile,
 } = require("../../src/utils/trainerProfileResponse.js");
 
 const createResponse = () => ({
@@ -322,7 +329,7 @@ test("trainer document URL returns 403 for another trainer's existing document a
 test("trainee profile arrays and trainer skill PATCH reject malformed nested fields", async () => {
     const validProfileErrors = await runValidation(traineeProfileValidator, {
         body: {
-            qualifications: [{ degree: "Diploma", passingYear: "2020" }],
+            qualifications: [{ degree: "Diploma", institution: "Technical College", passingYear: "2020" }],
             skills: [{
                 name: "Safety",
                 proficiency: "advanced",
@@ -381,6 +388,95 @@ test("trainee profile arrays and trainer skill PATCH reject malformed nested fie
     });
     assert.equal(unknownSkillPatchResponse.statusCode, 400);
     assert.ok(unknownSkillPatchErrors.length > 0);
+});
+
+test("trainer and trainee qualifications require degree and institution with an optional current four-digit year", async () => {
+    const currentYear = new Date().getFullYear();
+    const validTraineeProfile = (qualification) => runValidation(traineeProfileValidator, {
+        body: { qualifications: [qualification] },
+        query: {},
+        params: {},
+    });
+    const validQualification = {
+        degree: "Diploma",
+        institution: "Technical College",
+    };
+
+    assert.deepEqual(await validTraineeProfile(validQualification), []);
+    assert.deepEqual(await validTraineeProfile({ ...validQualification, passingYear: String(currentYear) }), []);
+    assert.ok((await validTraineeProfile({ degree: "Diploma" })).length > 0);
+
+    for (const validator of [qualificationValidator, qualificationUpdateValidator]) {
+        const run = (body) => runValidation(validator, { body, query: {}, params: {} });
+        assert.deepEqual(await run(validQualification), []);
+        assert.deepEqual(await run({ ...validQualification, passingYear: String(currentYear) }), []);
+        assert.ok((await run({ degree: "Diploma" })).length > 0);
+        assert.ok((await run({ ...validQualification, passingYear: "20" })).length > 0);
+        assert.ok((await run({ ...validQualification, passingYear: String(currentYear + 1) })).length > 0);
+    }
+});
+
+test("trainer certificate and experience validators enforce required fields and date order on create and update", async () => {
+    const validCertificate = { title: "Certificate", issueDate: "2025-03-01" };
+    const validExperience = { role: "Trainer", organization: "Capacity Connect", startDate: "2025-03-01" };
+
+    for (const validator of [certificateValidator, certificateUpdateValidator]) {
+        assert.deepEqual(await runValidation(validator, {
+            body: { ...validCertificate },
+            query: {},
+            params: {},
+        }), []);
+        assert.ok((await runValidation(validator, {
+            body: { title: "Certificate" },
+            query: {},
+            params: {},
+        })).length > 0);
+        assert.ok((await runValidation(validator, {
+            body: { ...validCertificate, expiryDate: "2025-02-28" },
+            query: {},
+            params: {},
+        })).length > 0);
+    }
+
+    for (const validator of [experienceValidator, experienceUpdateValidator]) {
+        assert.deepEqual(await runValidation(validator, {
+            body: { ...validExperience },
+            query: {},
+            params: {},
+        }), []);
+        assert.deepEqual(await runValidation(validator, {
+            body: { title: "Senior trainer", organization: "Capacity Connect", startDate: "2025-03-01" },
+            query: {},
+            params: {},
+        }), []);
+        assert.ok((await runValidation(validator, {
+            body: { organization: "Capacity Connect", startDate: "2025-03-01" },
+            query: {},
+            params: {},
+        })).length > 0);
+        assert.ok((await runValidation(validator, {
+            body: { role: "Trainer", startDate: "2025-03-01" },
+            query: {},
+            params: {},
+        })).length > 0);
+        assert.ok((await runValidation(validator, {
+            body: { ...validExperience, endDate: "2025-02-28" },
+            query: {},
+            params: {},
+        })).length > 0);
+    }
+});
+
+test("trainer skill API IDs are embedded subdocument IDs preserved by profile serialization", () => {
+    const profile = new TrainerProfile({
+        userId: "64a000000000000000000003",
+        skills: [{ name: "Safety", proficiency: "advanced" }],
+    });
+    const embeddedId = profile.skills[0]._id.toString();
+    const serialized = serializeTrainerProfile(profile);
+
+    assert.equal(serialized.skills[0]._id.toString(), embeddedId);
+    assert.equal(profile.skills.id(embeddedId), profile.skills[0]);
 });
 
 test("matching prioritizes competency IDs and retains name-based fallback", () => {

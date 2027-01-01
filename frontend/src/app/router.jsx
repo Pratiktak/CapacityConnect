@@ -11,7 +11,13 @@ import ResetPasswordPage from '../pages/auth/ResetPasswordPage.jsx'
 import VerifyEmailPage from '../pages/auth/VerifyEmailPage.jsx'
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage.jsx'
 import AdminOperationsPage from '../pages/admin/AdminOperationsPage.jsx'
+import AdminRequirementDetailsPage from '../pages/admin/AdminRequirementDetailsPage.jsx'
 import TrainerWorkspacePage from '../pages/trainer/TrainerWorkspacePage.jsx'
+import TrainerAssessmentPage from '../pages/trainer/TrainerAssessmentPage.jsx'
+import TrainerCourseFeedbackPage from '../pages/trainer/TrainerCourseFeedbackPage.jsx'
+import TrainerAnnouncementsPage from '../pages/trainer/TrainerAnnouncementsPage.jsx'
+import OAuthCallbackPage from '../pages/auth/OAuthCallbackPage.jsx'
+import TraineeAnnouncementsPage from '../pages/trainee/TraineeAnnouncementsPage.jsx'
 import TraineeDashboardPage from '../pages/trainee/TraineeDashboardPage.jsx'
 import TraineeCourseDetailsPage from '../pages/trainee/TraineeCourseDetailsPage.jsx'
 import TraineeCoursesPage from '../pages/trainee/TraineeCoursesPage.jsx'
@@ -33,6 +39,7 @@ const AppRouter = () => {
   return (
     <Routes>
       <Route element={<AppShell />}>
+        <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
         <Route element={<PublicLayout />}>
           <Route path="/" element={<PublicHomePage />} />
           <Route path="/achievements" element={<AchievementsPage />} />
@@ -58,6 +65,7 @@ const AppRouter = () => {
               <Route path="/admin/announcements" element={<AdminOperationsPage operation="announcements" />} />
               <Route path="/admin/cleanup" element={<AdminOperationsPage operation="cleanup" />} />
               <Route path="/admin/achievements" element={<AdminOperationsPage operation="achievements" />} />
+              <Route path="/admin/requirements/:requirementId" element={<AdminRequirementDetailsPage />} />
               <Route path="/admin/:section" element={<AdminDashboardPage />} />
             </Route>
             <Route element={<RoleRoute role="trainer" />}>
@@ -68,7 +76,12 @@ const AppRouter = () => {
               <Route path="/trainer/courses" element={<TrainerWorkspacePage initialView="courses" />} />
               <Route path="/trainer/requirements" element={<TrainerWorkspacePage initialView="requirements" />} />
               <Route path="/trainer/course/:courseId" element={<TrainerWorkspacePage initialView="course" />} />
+              <Route path="/trainer/course/:courseId/assessments/new" element={<TrainerAssessmentPage />} />
+              <Route path="/trainer/course/:courseId/assessments/:assessmentId/edit" element={<TrainerAssessmentPage />} />
               <Route path="/trainer/course/:courseId/monitoring" element={<TrainerWorkspacePage initialView="monitoring" />} />
+              <Route path="/trainer/course/:courseId/feedback" element={<TrainerCourseFeedbackPage />} />
+              <Route path="/trainer/announcements" element={<TrainerAnnouncementsPage />} />
+              <Route path="/trainer/announcements/:announcementId" element={<TrainerAnnouncementsPage />} />
             </Route>
             <Route element={<RoleRoute role="trainee" />}>
               <Route path="/trainee" element={<TraineeDashboardPage />} />
@@ -80,6 +93,8 @@ const AppRouter = () => {
               <Route path="/trainee/enrollments" element={<TraineeEnrollmentsPage />} />
               <Route path="/trainee/certificates" element={<TraineeCertificatesPage />} />
               <Route path="/trainee/feedback" element={<TraineeFeedbackPage />} />
+              <Route path="/trainee/announcements" element={<TraineeAnnouncementsPage />} />
+              <Route path="/trainee/announcements/:announcementId" element={<TraineeAnnouncementsPage />} />
               <Route path="/trainee/profile" element={<TraineeProfilePage />} />
             </Route>
           </Route>

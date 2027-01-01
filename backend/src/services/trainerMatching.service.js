@@ -867,13 +867,13 @@ const calculateCurrentTrainerMatch = async ({
     };
 };
 
-const getTrainerMatches = async (requirementId) => {
+const getTrainerMatches = async (requirementId, { allowAssigned = false } = {}) => {
     const requirement = await TrainingRequirement.findById(requirementId);
 
     if (!requirement) {
         throw new ApiError(404, "Training requirement not found");
     }
-    if (["assigned", "closed"].includes(requirement.status)) {
+    if (!allowAssigned && ["assigned", "closed"].includes(requirement.status)) {
         throw new ApiError(
             409,
             "Cannot calculate matches for an assigned or closed requirement"
@@ -951,6 +951,7 @@ const getTrainerMatches = async (requirementId) => {
     return {
         requirementId: requirement._id,
         requirementTitle: requirement.title,
+        assignedTrainer: requirement.assignedTrainer,
         totalTrainers: trainerMatches.length,
         eligibleTrainers: trainerMatches.filter(
             (trainer) => trainer.isEligible

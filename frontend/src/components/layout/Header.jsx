@@ -8,6 +8,7 @@ import Dropdown from '../ui/Dropdown.jsx'
 import ErrorState from '../ui/ErrorState.jsx'
 import LoadingState from '../ui/LoadingState.jsx'
 import ThemeToggle from '../ui/ThemeToggle.jsx'
+import FormFeedback from '../auth/FormFeedback.jsx'
 import {
   Award,
   Bell,
@@ -79,6 +80,7 @@ const Header = ({ onMenuToggle, breadcrumbs }) => {
   const markAllAsRead = useNotificationStore((state) => state.markAllAsRead)
   const resetNotifications = useNotificationStore((state) => state.reset)
   const [activeMenu, setActiveMenu] = useState(null)
+  const [logoutError, setLogoutError] = useState('')
 
   useEffect(() => {
     if (!activeMenu) return undefined
@@ -118,12 +120,18 @@ const Header = ({ onMenuToggle, breadcrumbs }) => {
 
   const handleLogout = async () => {
     setActiveMenu(null)
-    await logout()
-    navigate('/login', { replace: true })
+    setLogoutError('')
+    try {
+      await logout()
+      navigate('/login', { replace: true })
+    } catch (error) {
+      setLogoutError(getApiErrorMessage(error))
+    }
   }
 
   return (
     <header className="cc-app-header">
+      {logoutError ? <div className="cc-header-logout-error"><FormFeedback error={logoutError} /></div> : null}
       <div className="cc-header-leading">
         <Button variant="icon" className="cc-mobile-menu-button" aria-label="Open navigation" onClick={onMenuToggle}>☰</Button>
         <div className="cc-header-breadcrumbs">{breadcrumbs}</div>

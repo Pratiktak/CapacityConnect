@@ -59,6 +59,10 @@ const publishedCourseListValidator = [
         .trim()
         .isLength({ max: 200 })
         .withMessage("Search cannot exceed 200 characters"),
+    query("level")
+        .optional()
+        .isIn(["beginner", "intermediate", "advanced"])
+        .withMessage("Level must be beginner, intermediate, or advanced"),
     query("page")
         .optional()
         .isInt({ min: 1 })

@@ -5,12 +5,15 @@ const mongoose = require("mongoose");
 const TrainingRequirement = require("../../src/models/traningRequirement.model.js");
 const TrainerProfile = require("../../src/models/trainerProfile.model.js");
 const TrainerMatch = require("../../src/models/trainerMatch.model.js");
+const Course = require("../../src/models/course.model.js");
 const User = require("../../src/models/user.model.js");
 const Notification = require("../../src/models/notification.model.js");
+const notificationService = require("../../src/services/notification.service.js");
 const { DEFAULT_SCORING_WEIGHTS } = require("../../src/utils/scoringWeights.js");
 const {
     updateTrainerMatchStatus,
     selectTrainer,
+    reassignTrainer,
 } = require("../../src/controllers/trainerSelection.controller.js");
 
 const requirementId = "64a000000000000000000010";
@@ -21,6 +24,8 @@ const baseRequirement = () => ({
     title: "Safety training",
     status: "open",
     assignedTrainer: null,
+    reassignmentReason: "",
+    reassignmentHistory: [],
     requiredSkills: [{
         name: "Safety",
         minimumProficiency: "advanced",
@@ -315,5 +320,282 @@ test("suspended trainers cannot be shortlisted even when the saved match is elig
         assert.match(res.body.failedConditions.join(" "), /not active/);
     } finally {
         restore();
+    }
+});
+
+test("reassignment fresh-checks the new trainer and moves the linked course", async () => {
+    const oldTrainerId = "64a000000000000000000020";
+    const newTrainerId = "64a000000000000000000021";
+    const requirement = baseRequirement();
+    requirement.status = "assigned";
+    requirement.assignedTrainer = oldTrainerId;
+    const match = null;
+    const profile = qualifiedProfile();
+    profile.userId = newTrainerId;
+    const restoreReads = installReads({
+        requirement,
+        trainer: { ...baseTrainer(), _id: newTrainerId },
+        profile,
+        match,
+    });
+    const originalRequirementFindOne = TrainingRequirement.findOne;
+    const originalCourseFindOne = Course.findOne;
+    const originalUserFind = User.find;
+    const originalNotificationFind = Notification.find;
+    const course = {
+        trainer: oldTrainerId,
+        save: async function () { return this; },
+    };
+    TrainingRequirement.findOne = () => query(requirement);
+    Course.findOne = () => query(course);
+    User.find = () => ({ select: () => ({ lean: async () => [] }) });
+    Notification.find = () => ({ select: () => ({ lean: async () => [] }) });
+    const originalStartSession = mongoose.startSession;
+    const originalMatchSave = TrainerMatch.prototype.save;
+    let createdMatch;
+    TrainerMatch.prototype.save = async function () {
+        createdMatch = this;
+        return this;
+    };
+    const originalNotifyBestEffort = notificationService.notifyBestEffort;
+    const notificationCalls = [];
+    notificationService.notifyBestEffort = async (recipientIds, payload) => {
+        notificationCalls.push({ recipientIds, payload });
+        return { createdCount: 1, skippedCount: 0 };
+    };
+    mongoose.startSession = async () => ({
+        async withTransaction(callback) { await callback(); },
+        async endSession() {},
+    });
+    try {
+        const res = response();
+        await reassignTrainer({
+            params: { requirementId },
+            body: { trainerId: newTrainerId, reason: "Capacity changed" },
+            user: { _id: "64a000000000000000000030" },
+        }, res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(requirement.assignedTrainer, newTrainerId);
+        assert.equal(course.trainer, newTrainerId);
+        assert.equal(requirement.reassignmentReason, "Capacity changed");
+        assert.equal(requirement.reassignmentHistory[0].fromTrainer, oldTrainerId);
+        assert.equal(requirement.reassignmentHistory[0].toTrainer, newTrainerId);
+        assert.equal(createdMatch.status, "selected");
+        assert.equal(String(createdMatch.trainer), newTrainerId);
+        assert.deepEqual(notificationCalls.map((call) => call.recipientIds[0]), [newTrainerId, oldTrainerId]);
+        assert.match(notificationCalls[0].payload.event, /^trainer-reassigned:/);
+        assert.match(notificationCalls[1].payload.event, /^trainer-reassignment-removed:/);
+        assert.equal(notificationCalls[0].payload.event.slice("trainer-reassigned:".length), notificationCalls[1].payload.event.slice("trainer-reassignment-removed:".length));
+    } finally {
+        mongoose.startSession = originalStartSession;
+        TrainingRequirement.findOne = originalRequirementFindOne;
+        Course.findOne = originalCourseFindOne;
+        User.find = originalUserFind;
+        Notification.find = originalNotificationFind;
+        notificationService.notifyBestEffort = originalNotifyBestEffort;
+        TrainerMatch.prototype.save = originalMatchSave;
+        restoreReads();
+    }
+});
+
+test("reassignment rejects an ineligible never-shortlisted trainer with failed conditions", async () => {
+    const oldTrainerId = "64a000000000000000000020";
+    const newTrainerId = "64a000000000000000000021";
+    const requirement = baseRequirement();
+    requirement.status = "assigned";
+    requirement.assignedTrainer = oldTrainerId;
+    const profile = qualifiedProfile();
+    profile.userId = newTrainerId;
+    profile.skills = [];
+    const restoreReads = installReads({
+        requirement,
+        trainer: { ...baseTrainer(), _id: newTrainerId },
+        profile,
+        match: null,
+    });
+
+    const originalRequirementFindOne = TrainingRequirement.findOne;
+    TrainingRequirement.findOne = () => query(requirement);
+    const originalStartSession = mongoose.startSession;
+    mongoose.startSession = async () => ({
+        async withTransaction(callback) { await callback(); },
+        async endSession() {},
+    });
+
+    try {
+        const res = response();
+        await reassignTrainer({
+            params: { requirementId },
+            body: { trainerId: newTrainerId, reason: "Capacity changed" },
+            user: { _id: "64a000000000000000000030" },
+        }, res);
+        assert.equal(res.statusCode, 409);
+        assert.ok(res.body.failedConditions.length > 0);
+        assert.equal(requirement.assignedTrainer, oldTrainerId);
+    } finally {
+        mongoose.startSession = originalStartSession;
+        TrainingRequirement.findOne = originalRequirementFindOne;
+        restoreReads();
+    }
+});
+
+test("reassignment resets the old selected match to calculated", async () => {
+    const oldTrainerId = "64a000000000000000000020";
+    const newTrainerId = "64a000000000000000000021";
+    const requirement = baseRequirement();
+    requirement.status = "assigned";
+    requirement.assignedTrainer = oldTrainerId;
+    const oldMatch = createMatch({ trainer: oldTrainerId, status: "selected" });
+    const newMatch = createMatch({ trainer: newTrainerId, status: "shortlisted" });
+    const profile = qualifiedProfile();
+    profile.userId = newTrainerId;
+    const restoreReads = installReads({
+        requirement,
+        trainer: { ...baseTrainer(), _id: newTrainerId },
+        profile,
+        match: newMatch,
+    });
+    const originalRequirementFindOne = TrainingRequirement.findOne;
+    const originalCourseFindOne = Course.findOne;
+    const originalMatchFindOne = TrainerMatch.findOne;
+    const originalUserFind = User.find;
+    const originalNotificationFind = Notification.find;
+    const course = {
+        trainer: oldTrainerId,
+        save: async function () { return this; },
+    };
+    TrainingRequirement.findOne = () => query(requirement);
+    Course.findOne = () => query(course);
+    TrainerMatch.findOne = (filter) => query(
+        String(filter.trainer) === oldTrainerId ? oldMatch : newMatch,
+    );
+    User.find = () => ({ select: () => ({ lean: async () => [] }) });
+    Notification.find = () => ({ select: () => ({ lean: async () => [] }) });
+    const originalStartSession = mongoose.startSession;
+    const originalNotifyBestEffort = notificationService.notifyBestEffort;
+    notificationService.notifyBestEffort = async () => ({ createdCount: 1, skippedCount: 0 });
+    mongoose.startSession = async () => ({
+        async withTransaction(callback) { await callback(); },
+        async endSession() {},
+    });
+    try {
+        const res = response();
+        await reassignTrainer({
+            params: { requirementId },
+            body: { trainerId: newTrainerId, reason: "Capacity changed" },
+            user: { _id: "64a000000000000000000030" },
+        }, res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(oldMatch.status, "matched");
+        assert.equal(newMatch.status, "selected");
+        assert.equal(requirement.assignedTrainer, newTrainerId);
+    } finally {
+        mongoose.startSession = originalStartSession;
+        TrainingRequirement.findOne = originalRequirementFindOne;
+        Course.findOne = originalCourseFindOne;
+        TrainerMatch.findOne = originalMatchFindOne;
+        User.find = originalUserFind;
+        Notification.find = originalNotificationFind;
+        notificationService.notifyBestEffort = originalNotifyBestEffort;
+        restoreReads();
+    }
+});
+
+test("reassignment rejects a suspended trainer with failed conditions", async () => {
+    const oldTrainerId = "64a000000000000000000020";
+    const newTrainerId = "64a000000000000000000021";
+    const requirement = baseRequirement();
+    requirement.status = "assigned";
+    requirement.assignedTrainer = oldTrainerId;
+    const profile = qualifiedProfile();
+    profile.userId = newTrainerId;
+    const restoreReads = installReads({
+        requirement,
+        trainer: { ...baseTrainer(), _id: newTrainerId, accountStatus: "suspended" },
+        profile,
+        match: null,
+    });
+    const originalRequirementFindOne = TrainingRequirement.findOne;
+    TrainingRequirement.findOne = () => query(requirement);
+    const originalStartSession = mongoose.startSession;
+    mongoose.startSession = async () => ({
+        async withTransaction(callback) { await callback(); },
+        async endSession() {},
+    });
+    try {
+        const res = response();
+        await reassignTrainer({
+            params: { requirementId },
+            body: { trainerId: newTrainerId, reason: "Capacity changed" },
+            user: { _id: "64a000000000000000000030" },
+        }, res);
+        assert.equal(res.statusCode, 409);
+        assert.match(res.body.failedConditions.join(" "), /not active/);
+        assert.equal(requirement.assignedTrainer, oldTrainerId);
+    } finally {
+        mongoose.startSession = originalStartSession;
+        TrainingRequirement.findOne = originalRequirementFindOne;
+        restoreReads();
+    }
+});
+
+test("reassignment refuses the current trainer", async () => {
+    const oldTrainerId = "64a000000000000000000020";
+    const requirement = baseRequirement();
+    requirement.status = "assigned";
+    requirement.assignedTrainer = oldTrainerId;
+    const originalRequirementFindOne = TrainingRequirement.findOne;
+    TrainingRequirement.findOne = () => query(requirement);
+    const originalStartSession = mongoose.startSession;
+    mongoose.startSession = async () => ({
+        async withTransaction(callback) { await callback(); },
+        async endSession() {},
+    });
+    try {
+        const res = response();
+        await reassignTrainer({
+            params: { requirementId },
+            body: { trainerId: oldTrainerId, reason: "Same trainer" },
+            user: { _id: "64a000000000000000000030" },
+        }, res);
+        assert.equal(res.statusCode, 400);
+        assert.match(res.body.message, /different trainer/i);
+    } finally {
+        mongoose.startSession = originalStartSession;
+        TrainingRequirement.findOne = originalRequirementFindOne;
+    }
+});
+
+test("reassignment refuses a closed requirement", async () => {
+    const originalRequirementFindOne = TrainingRequirement.findOne;
+    TrainingRequirement.findOne = () => query(null);
+    const originalStartSession = mongoose.startSession;
+    const originalNotifyBestEffort = notificationService.notifyBestEffort;
+    let notificationCalls = 0;
+    notificationService.notifyBestEffort = async () => {
+        notificationCalls += 1;
+        return { createdCount: 0, skippedCount: 0 };
+    };
+    mongoose.startSession = async () => ({
+        async withTransaction(callback) { await callback(); },
+        async endSession() {},
+    });
+    try {
+        const res = response();
+        await reassignTrainer({
+            params: { requirementId },
+            body: {
+                trainerId: "64a000000000000000000021",
+                reason: "Closed requirement",
+            },
+            user: { _id: "64a000000000000000000030" },
+        }, res);
+        assert.equal(res.statusCode, 400);
+        assert.match(res.body.message, /closed|not assigned/i);
+        assert.equal(notificationCalls, 0);
+    } finally {
+        mongoose.startSession = originalStartSession;
+        TrainingRequirement.findOne = originalRequirementFindOne;
+        notificationService.notifyBestEffort = originalNotifyBestEffort;
     }
 });

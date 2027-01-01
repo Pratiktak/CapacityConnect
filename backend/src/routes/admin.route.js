@@ -5,12 +5,13 @@ const authorizeRoles = require("../middleware/role.middleware");
 const validate = require("../middleware/validate.middleware.js");
 const { updateEnrollmentStatusValidator } = require("../validators/enrollment.validator.js");
 const { trainingRequirementValidator, updateTrainingRequirementValidator } = require("../validators/trainingRequirement.validator.js");
-const { param } = require("express-validator");
+const { param, body } = require("express-validator");
 const {
     adminUserListValidator,
     adminTraineeListValidator,
     adminUserParamValidator,
     adminUserStatusValidator,
+    trainerApprovalValidator,
 } = require("../validators/adminUser.validator.js");
 const {
     adminCourseListValidator,
@@ -82,11 +83,15 @@ const {
     updateTrainingRequirement,
     closeTrainingRequirement,
 } = require("../controllers/trainingRequirement.controller.js");
-const { getTrainerMatchesController } = require("../controllers/trainerMatching.controller.js");
+const {
+    getTrainerMatchesController,
+    getEligibleTrainersForReassignmentController,
+} = require("../controllers/trainerMatching.controller.js");
 const { getSavedTrainerMatches } = require("../controllers/savedTrainerMatch.controller.js");
 const {
     updateTrainerMatchStatus,
     selectTrainer,
+    reassignTrainer,
 } = require("../controllers/trainerSelection.controller.js");
 const {
     getAdminDashboard,
@@ -214,7 +219,7 @@ router.delete("/skills/:skillId", protectRoute, authorizeRoles("admin"), skillId
 // Get all pending trainers
 router.get("/pending-trainers", protectRoute, authorizeRoles("admin"), getPendingTrainers);
 // Update trainer approval
-router.patch("/trainers/:trainerId/approval", protectRoute, authorizeRoles("admin"), param("trainerId").isMongoId(), validate, updateTrainerApproval);
+router.patch("/trainers/:trainerId/approval", protectRoute, authorizeRoles("admin"), trainerApprovalValidator, validate, updateTrainerApproval);
 // Get complete trainer profile
 router.get("/trainers/:trainerId/profile", protectRoute, authorizeRoles("admin"), param("trainerId").isMongoId().withMessage("Invalid trainer ID"), validate, getTrainerProfile);
 // Get all trainers 
@@ -267,6 +272,7 @@ router.patch(
 
 // Get trainers matching traning-requirements
 router.get("/training-requirements/:requirementId/matches", protectRoute, authorizeRoles("admin"), trainerMatchLimiter, param("requirementId").isMongoId(), validate, getTrainerMatchesController);
+router.get("/training-requirements/:requirementId/reassignment-trainers", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), validate, getEligibleTrainersForReassignmentController);
 // Get saved trainer matches for a training requirement
 router.get("/training-requirements/:requirementId/saved-matches", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), validate, getSavedTrainerMatches);
 
@@ -274,6 +280,16 @@ router.get("/training-requirements/:requirementId/saved-matches", protectRoute, 
 router.patch("/training-requirements/:requirementId/matches/:trainerId/status", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), param("trainerId").isMongoId(), validate, updateTrainerMatchStatus);
 // Select and assign a trainer
 router.patch("/training-requirements/:requirementId/matches/:trainerId/select", protectRoute, authorizeRoles("admin"), param("requirementId").isMongoId(), param("trainerId").isMongoId(), validate, selectTrainer);
+router.patch(
+    "/training-requirements/:requirementId/reassign",
+    protectRoute,
+    authorizeRoles("admin"),
+    param("requirementId").isMongoId(),
+    body("trainerId").isMongoId().withMessage("Invalid trainer ID"),
+    body("reason").isString().trim().notEmpty().isLength({ max: 1000 }).withMessage("Reason must be text between 1 and 1000 characters"),
+    validate,
+    reassignTrainer
+);
 
 // Get dashboard summary for the admin
 router.get("/dashboard", protectRoute, authorizeRoles("admin"), getAdminDashboard);

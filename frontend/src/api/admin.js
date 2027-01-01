@@ -11,7 +11,6 @@ export const getAdminTrainerProfile = (id) => get(`/api/admin/trainers/${id}/pro
 export const getAdminTrainerDocuments = (trainerId) => get(`/api/admin/trainers/${trainerId}/documents`)
 export const getAdminTrainerDocumentUrl = (trainerId, documentId) => get(`/api/admin/trainers/${trainerId}/documents/${documentId}/url`)
 export const verifyAdminTrainerDocument = (trainerId, documentId, payload) => apiClient.patch(`/api/admin/trainers/${trainerId}/documents/${documentId}/verify`, payload)
-export const getAdminTrainees = (params) => get('/api/admin/trainees', params)
 export const getAdminUser = (id) => get(`/api/admin/users/${id}`)
 export const getAdminCourses = (params) => get('/api/admin/courses', params)
 export const getAdminCourse = (id) => get(`/api/admin/courses/${id}`)
@@ -31,8 +30,10 @@ export const updateTrainingRequirement = (id, payload) => apiClient.patch(`/api/
 export const closeTrainingRequirement = (id) => apiClient.patch(`/api/admin/training-requirements/${id}/close`)
 export const getTrainerMatches = (id) => get(`/api/admin/training-requirements/${id}/matches`)
 export const getSavedTrainerMatches = (id) => get(`/api/admin/training-requirements/${id}/saved-matches`)
+export const getEligibleReassignmentTrainers = (id) => get(`/api/admin/training-requirements/${id}/reassignment-trainers`)
 export const updateTrainerMatchStatus = (requirementId, trainerId, status) => apiClient.patch(`/api/admin/training-requirements/${requirementId}/matches/${trainerId}/status`, { status })
 export const selectTrainer = (requirementId, trainerId) => apiClient.patch(`/api/admin/training-requirements/${requirementId}/matches/${trainerId}/select`)
+export const reassignTrainer = (requirementId, payload) => apiClient.patch(`/api/admin/training-requirements/${requirementId}/reassign`, payload)
 export const getMasterItems = (kind, params) => get(`/api/admin/${kind}`, params)
 export const getMasterItem = (kind, id) => get(`/api/admin/${kind}/${id}`)
 export const createMasterItem = (kind, payload) => apiClient.post(`/api/admin/${kind}`, payload)
@@ -43,7 +44,13 @@ export const revokeAdminCertificate = (id, reason) => apiClient.patch(`/api/admi
 export const getAdminFeedback = (params) => get('/api/admin/feedback', params)
 export const updateAdminFeedbackStatus = (feedbackId, status) => apiClient.patch(`/api/feedback/${feedbackId}/status`, { status })
 
-export const getAdminReport = (type, params) => get(`/api/admin/reports/${type}`, params)
+const ADMIN_REPORT_TYPES = new Set(['courses', 'enrollments', 'assessments', 'completion'])
+export const getAdminReport = (type, params) => {
+  if (!ADMIN_REPORT_TYPES.has(type)) {
+    throw new Error(`Unsupported admin report type: ${type}`)
+  }
+  return get(`/api/admin/reports/${type}`, params)
+}
 export const getTraineePerformance = (traineeId, params) => get(`/api/admin/trainees/${traineeId}/performance`, params)
 
 export const getAdminAnnouncements = (params) => get('/api/announcements/admin/all', params)

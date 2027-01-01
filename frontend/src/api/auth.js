@@ -1,6 +1,11 @@
 import { apiClient } from './client.js'
 
-export const getCurrentUser = (config) => apiClient.get('/api/auth/me', config)
+export const getCurrentUser = (config = {}) => apiClient.get('/api/auth/me', {
+  ...config,
+  timeout: config.timeout ?? 8000,
+})
+export const startGoogleOAuth = (role) => `/api/auth/oauth/google/start${role ? `?role=${encodeURIComponent(role)}` : ''}`
+export const startGitHubOAuth = (role) => `/api/auth/oauth/github/start${role ? `?role=${encodeURIComponent(role)}` : ''}`
 
 export const registerUser = (payload) => apiClient.post('/api/auth/register', payload, { skipSessionExpiry: true })
 

@@ -33,7 +33,7 @@ const ResendVerificationPage = () => {
     <AuthLayout title="Resend verification" description="Request another email verification link.">
       <form className="cc-auth-form" onSubmit={handleSubmit} noValidate>
         <FormFeedback error={error} success={success} />
-        <AuthField id="email" label="Email address" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" />
+        <AuthField id="email" label="Email address" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" placeholder="you@example.com" />
         <SubmitButton isLoading={isSubmitting}>Send verification email</SubmitButton>
       </form>
       <p className="cc-type-body-sm cc-auth-footer-copy"><Link className="cc-auth-link" to="/login">Back to sign in</Link></p>

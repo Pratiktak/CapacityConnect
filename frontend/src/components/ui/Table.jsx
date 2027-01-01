@@ -10,7 +10,7 @@ const Table = ({ columns, rows, getRowKey = (row, index) => row.id || index, cla
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={getRowKey(row, index)}>{columns.map((column) => <td key={column.key}>{column.render ? column.render(row) : row[column.key]}</td>)}</tr>
+            <tr key={getRowKey(row, index)}>{columns.map((column) => <td key={column.key} data-label={column.label}>{column.render ? column.render(row) : row[column.key]}</td>)}</tr>
           ))}
         </tbody>
       </table>

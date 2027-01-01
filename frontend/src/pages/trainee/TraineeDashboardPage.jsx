@@ -35,6 +35,16 @@ const formatDate = (value) => {
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
 }
 
+const formatDateTime = (value) => {
+  if (!value) return 'Not available'
+
+  const date = new Date(value)
+
+  return Number.isNaN(date.getTime())
+    ? 'Not available'
+    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
 const getProgress = (value) => {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 0
   return Math.min(100, Math.max(0, value))
@@ -166,13 +176,19 @@ const TraineeDashboardPage = () => {
   )
 
   const recentAssessments = useMemo(
-    () => (data.recentAssessments || []),
+    () => [...(data.recentAssessments || [])]
+      .sort((first, second) => {
+        const firstDate = new Date(first.submittedAt || first.startedAt || first.createdAt || 0).getTime()
+        const secondDate = new Date(second.submittedAt || second.startedAt || second.createdAt || 0).getTime()
+        return secondDate - firstDate
+      })
+      .slice(0, 3),
     [data.recentAssessments],
   )
 
   const getAssessmentStatus = (attempt) => {
     if (attempt.status === 'evaluated') {
-      return attempt.isPassed ? 'Passed' : 'Failed'
+      return attempt.isPassed ? 'Passed' : 'Not passed'
     }
     if (attempt.status === 'in-progress') return 'In progress'
     if (attempt.status === 'submitted') return 'Submitted'
@@ -492,34 +508,59 @@ const TraineeDashboardPage = () => {
             ) : recentAssessments.length ? (
               <Card className="cc-dashboard-card">
                 <div className="cc-dashboard-list">
-                  {recentAssessments.map((item, index) => (
-                    <div
-                      className="cc-dashboard-list-item"
-                      key={`${item.assessment?._id || item.assessment?.title || 'assessment'}-${item.submittedAt}-${index}`}
-                    >
-                      <div>
-                        <strong className="cc-type-body-md">
-                          {item.assessment?.title || 'Assessment unavailable'}
-                        </strong>
-                        <p className="cc-type-caption">
-                          Submitted: {formatDate(item.submittedAt)}
-                        </p>
-                      </div>
+                  {recentAssessments.map((item, index) => {
+                    const assessmentId = item.assessment?._id || item.assessment
+                    const courseId = item.course?._id || item.course || item.assessment?.course?._id || item.assessment?.course
+                    const href = courseId && assessmentId ? `/trainee/courses/${courseId}/assessments/${assessmentId}` : ''
+                    const isExpired = item.status === 'expired'
+                    const score = isExpired
+                      ? '—'
+                      : item.status === 'evaluated' && item.score != null
+                        ? `${item.score} / ${item.totalMarks ?? item.assessment?.totalMarks ?? '—'}`
+                        : item.status === 'submitted'
+                          ? 'Score pending'
+                          : '—'
+                    const badgeTone = isExpired
+                      ? 'warning'
+                      : item.status === 'evaluated'
+                        ? (item.isPassed ? 'success' : 'danger')
+                        : 'muted'
+                    const content = (
+                      <>
+                        <div>
+                          <strong className="cc-type-body-md">
+                            {item.assessment?.title || 'Assessment unavailable'}
+                          </strong>
+                          <p className="cc-type-caption">
+                            {isExpired
+                              ? `Started ${formatDateTime(item.startedAt || item.createdAt)} · not submitted`
+                              : `Submitted: ${formatDateTime(item.submittedAt)}`}
+                          </p>
+                        </div>
 
-                      <div className="cc-trainee-assessment-result">
-                        <strong className="cc-type-body-sm">
-                          {item.status === 'evaluated' && item.score != null
-                            ? `${item.score} / ${item.totalMarks ?? item.assessment?.totalMarks ?? '—'}`
-                            : 'Score pending'}
-                        </strong>
-                        <Badge tone={item.status === 'evaluated'
-                          ? (item.isPassed ? 'success' : 'danger')
-                          : 'muted'}>
-                          {getAssessmentStatus(item)}
-                        </Badge>
+                        <div className="cc-trainee-assessment-result">
+                          <strong className="cc-type-body-sm">{score}</strong>
+                          <Badge tone={badgeTone}>{getAssessmentStatus(item)}</Badge>
+                        </div>
+                      </>
+                    )
+                    return href ? (
+                      <Link
+                        className="cc-dashboard-list-item cc-dashboard-assessment-link"
+                        key={`${assessmentId}-${item.submittedAt || item.startedAt || item.createdAt || index}`}
+                        to={href}
+                      >
+                        {content}
+                      </Link>
+                    ) : (
+                      <div
+                        className="cc-dashboard-list-item"
+                        key={`${assessmentId}-${item.submittedAt || item.startedAt || item.createdAt || index}`}
+                      >
+                        {content}
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               </Card>
             ) : (

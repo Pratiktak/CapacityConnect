@@ -6,11 +6,11 @@ import {
   logoutAllSessions as logoutAllSessionsRequest,
   logoutUser,
 } from '../api/auth.js'
-import { registerAuthSessionHandler } from '../api/client.js'
 
 let sessionInitializationPromise
 let sessionRefreshPromise
 let lastSessionRefreshAt = 0
+const authHintKey = 'capacity-connect-authenticated'
 
 const unauthenticatedState = {
   user: null,
@@ -28,8 +28,8 @@ export const useAuthStore = create((set, get) => ({
   error: null,
   sessionEndedMessage: null,
 
-  initializeSession: () => {
-    if (get().isInitialized) {
+  initializeSession: (force = false) => {
+    if (!force && get().isInitialized) {
       return Promise.resolve(get().user)
     }
 
@@ -37,19 +37,37 @@ export const useAuthStore = create((set, get) => ({
       return sessionInitializationPromise
     }
 
+    set({ isLoading: true })
     sessionInitializationPromise = getCurrentUser({ skipSessionExpiry: true })
       .then((response) => {
         const user = response.data?.user ?? null
-        set({ user, status: 'authenticated', isInitialized: true, error: null, sessionEndedMessage: null })
+        window.localStorage.setItem(authHintKey, 'true')
+        set({ user, status: 'authenticated', isInitialized: true, isLoading: false, error: null, sessionEndedMessage: null })
         return user
       })
       .catch((error) => {
-        set({
-          ...unauthenticatedState,
-          isInitialized: true,
-          error: error.status === 401 ? null : error,
-        })
+        if (error.status === 401) {
+          window.localStorage.removeItem(authHintKey)
+          set({
+            ...unauthenticatedState,
+            isInitialized: true,
+            isLoading: false,
+            error: null,
+          })
+        } else {
+          set({
+            user: null,
+            status: 'unreachable',
+            isInitialized: true,
+            isLoading: false,
+            error,
+            sessionEndedMessage: null,
+          })
+        }
         return null
+      })
+      .finally(() => {
+        sessionInitializationPromise = null
       })
 
     return sessionInitializationPromise
@@ -61,6 +79,7 @@ export const useAuthStore = create((set, get) => ({
     try {
       const response = await loginUser(payload)
       const user = response.data?.user ?? null
+      window.localStorage.setItem(authHintKey, 'true')
       set({ user, status: 'authenticated', isInitialized: true, isLoading: false, error: null, sessionEndedMessage: null })
       return user
     } catch (error) {
@@ -74,8 +93,11 @@ export const useAuthStore = create((set, get) => ({
 
     try {
       await logoutUser()
-    } finally {
+      window.localStorage.removeItem(authHintKey)
       set({ ...unauthenticatedState, isInitialized: true, isLoading: false, error: null })
+    } catch (error) {
+      set({ isLoading: false, error })
+      throw error
     }
   },
 
@@ -84,6 +106,7 @@ export const useAuthStore = create((set, get) => ({
 
     try {
       const response = await logoutAllSessionsRequest()
+      window.localStorage.removeItem(authHintKey)
       set({ ...unauthenticatedState, isInitialized: true, isLoading: false, error: null })
       return response.data
     } catch (error) {
@@ -93,24 +116,30 @@ export const useAuthStore = create((set, get) => ({
   },
 
   handleSessionExpired: () => {
-    if (get().status !== 'authenticated') return
+    if (get().status !== 'authenticated' || get().sessionEndedMessage) return
+    window.localStorage.removeItem(authHintKey)
     set({ ...unauthenticatedState, isInitialized: true, error: null, sessionEndedMessage })
   },
 
-  refreshSession: () => {
+  dismissSessionEnded: () => set({ sessionEndedMessage: null }),
+
+  refreshSession: (force = false) => {
     if (get().status !== 'authenticated') return Promise.resolve(null)
 
     const now = Date.now()
-    if (sessionRefreshPromise || now - lastSessionRefreshAt < 30000) return sessionRefreshPromise || Promise.resolve(null)
+    if (sessionRefreshPromise || (!force && now - lastSessionRefreshAt < 30000)) return sessionRefreshPromise || Promise.resolve(null)
 
     lastSessionRefreshAt = now
     sessionRefreshPromise = getCurrentUser({ sessionCheck: true })
       .then((response) => {
         const user = response.data?.user ?? null
-        if (get().status === 'authenticated') set({ user, error: null })
+        if (get().status === 'authenticated') set({ user, error: null, sessionEndedMessage: null })
         return user
       })
-      .catch(() => null)
+      .catch((error) => {
+        if (error.status === 401) get().handleSessionExpired()
+        return null
+      })
       .finally(() => {
         sessionRefreshPromise = null
       })
@@ -136,8 +165,3 @@ export const useAuthStore = create((set, get) => ({
     user: state.user ? { ...state.user, profileImage: profileImage || '' } : state.user,
   })),
 }))
-
-registerAuthSessionHandler({
-  getAuthStatus: () => useAuthStore.getState().status,
-  onSessionExpired: () => useAuthStore.getState().handleSessionExpired(),
-})
